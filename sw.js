@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pocket-gamebox-pwa-v5';
+const CACHE_NAME = 'pocket-gamebox-pwa-v7';
 const STATIC_ASSETS = [
   './',
   './index.html',

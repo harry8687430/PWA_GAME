@@ -112,12 +112,16 @@
     btnRestart: document.getElementById('btn-restart'),
     modeClassic: document.getElementById('mode-classic'),
     modeBlitz: document.getElementById('mode-blitz'),
+    modeShift: document.getElementById('mode-shift'),
     scoreValue: document.getElementById('score-value'),
     bestValue: document.getElementById('best-value'),
     scoreDeltaLayer: document.getElementById('score-delta-layer'),
     blitzBar: document.getElementById('blitz-bar'),
     blitzTime: document.getElementById('blitz-time'),
     blitzFill: document.getElementById('blitz-fill'),
+    shiftBar: document.getElementById('shift-bar'),
+    shiftStoneChip: document.getElementById('shift-stone-chip'),
+    shiftLockChip: document.getElementById('shift-lock-chip'),
     statusHint: document.getElementById('status-hint'),
     hintText: document.getElementById('hint-text'),
     comboBadge: document.getElementById('combo-badge'),
@@ -146,8 +150,13 @@
   const sound = new SoundEngine();
 
   /* ---------------- Game State ---------------- */
+  const STONE_MOVE_INTERVAL = 15;
+  const LOCK_DIR_INTERVAL = 12;
+  const LOCK_DIR_DURATION = 3;
+  const DIR_LABELS = { up: '上', down: '下', left: '左', right: '右' };
+
   let state = {
-    mode: 'classic', // 'classic' | 'blitz'
+    mode: 'classic', // 'classic' | 'blitz' | 'shift'
     theme: 'light',
     muted: false,
     tiles: [], // { id, value, row, col }
@@ -155,11 +164,18 @@
     score: 0,
     bestClassic: 0,
     bestBlitz: 0,
+    bestShift: 0,
     combo: 0,
     hasWon: false,
     keepPlaying: false,
     isGameOver: false,
     blitzRemaining: BLITZ_SECONDS,
+    // Shift mode fields
+    stone: null, // { row, col } | null
+    shiftMoves: 0,
+    lockedDir: null,
+    lockedSteps: 0,
+    recentDirs: [],
     boosters: { undo: 3, hammer: 2, swap: 2 },
     history: []
   };
@@ -171,6 +187,7 @@
   let hintTimer = null;
   let cellSize = 72;
   let deferredInstallPrompt = null;
+  let stoneNode = null;
   const tileNodes = new Map(); // tileId -> HTMLElement
 
   /* ---------------- Layout Metrics ---------------- */
@@ -335,6 +352,34 @@
     return wrap;
   }
 
+  function syncStonePosition(hop = false) {
+    if (state.mode !== 'shift' || !state.stone) {
+      if (stoneNode) {
+        stoneNode.remove();
+        stoneNode = null;
+      }
+      return;
+    }
+    if (!stoneNode) {
+      stoneNode = document.createElement('div');
+      stoneNode.className = 'stone-tile';
+      stoneNode.setAttribute('aria-hidden', 'true');
+      stoneNode.textContent = '石';
+      el.tilesLayer.appendChild(stoneNode);
+    }
+    stoneNode.style.width = `${cellSize}px`;
+    stoneNode.style.height = `${cellSize}px`;
+    const { x, y } = tilePosition(state.stone.row, state.stone.col);
+    stoneNode.style.setProperty('--sx', `${x}px`);
+    stoneNode.style.setProperty('--sy', `${y}px`);
+    stoneNode.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    if (hop) {
+      stoneNode.classList.remove('is-hop');
+      void stoneNode.offsetWidth;
+      stoneNode.classList.add('is-hop');
+    }
+  }
+
   function syncAllTilePositions() {
     for (const tile of state.tiles) {
       let node = tileNodes.get(tile.id);
@@ -352,11 +397,13 @@
         inner.textContent = String(tile.value);
       }
     }
+    syncStonePosition(false);
   }
 
   function clearTileDOM() {
     el.tilesLayer.innerHTML = '';
     tileNodes.clear();
+    stoneNode = null;
   }
 
   /* ---------------- Visual FX ---------------- */
@@ -526,15 +573,46 @@
     return grid;
   }
 
+  function isStoneAt(r, c) {
+    return state.mode === 'shift' && state.stone && state.stone.row === r && state.stone.col === c;
+  }
+
   function getEmptyCells() {
     const grid = buildGrid();
     const empty = [];
     for (let r = 0; r < GRID_SIZE; r++) {
       for (let c = 0; c < GRID_SIZE; c++) {
-        if (!grid[r][c]) empty.push({ row: r, col: c });
+        if (!grid[r][c] && !isStoneAt(r, c)) empty.push({ row: r, col: c });
       }
     }
     return empty;
+  }
+
+  function relocateStone(excludeCurrent = true) {
+    const grid = buildGrid();
+    const candidates = [];
+    for (let r = 0; r < GRID_SIZE; r++) {
+      for (let c = 0; c < GRID_SIZE; c++) {
+        if (grid[r][c]) continue;
+        if (excludeCurrent && state.stone && state.stone.row === r && state.stone.col === c) continue;
+        candidates.push({ row: r, col: c });
+      }
+    }
+    if (candidates.length === 0) return false;
+    const spot = candidates[Math.floor(Math.random() * candidates.length)];
+    state.stone = spot;
+    syncStonePosition(true);
+    return true;
+  }
+
+  function pickLockDirection() {
+    const counts = { up: 0, down: 0, left: 0, right: 0 };
+    for (const d of state.recentDirs) {
+      if (counts[d] !== undefined) counts[d] += 1;
+    }
+    const sorted = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+    const pool = counts[sorted[0]] > 0 ? sorted.slice(0, 2) : sorted;
+    return pool[Math.floor(Math.random() * pool.length)];
   }
 
   function spawnRandomTile() {
@@ -552,14 +630,16 @@
   }
 
   function canMove() {
-    if (state.tiles.length < GRID_SIZE * GRID_SIZE) return true;
+    const usable = GRID_SIZE * GRID_SIZE - (state.mode === 'shift' && state.stone ? 1 : 0);
+    if (state.tiles.length < usable) return true;
     const grid = buildGrid();
     for (let r = 0; r < GRID_SIZE; r++) {
       for (let c = 0; c < GRID_SIZE; c++) {
+        if (isStoneAt(r, c)) continue;
         const cur = grid[r][c];
         if (!cur) return true;
-        if (r + 1 < GRID_SIZE && grid[r + 1][c] && grid[r + 1][c].value === cur.value) return true;
-        if (c + 1 < GRID_SIZE && grid[r][c + 1] && grid[r][c + 1].value === cur.value) return true;
+        if (r + 1 < GRID_SIZE && !isStoneAt(r + 1, c) && grid[r + 1][c] && grid[r + 1][c].value === cur.value) return true;
+        if (c + 1 < GRID_SIZE && !isStoneAt(r, c + 1) && grid[r][c + 1] && grid[r][c + 1].value === cur.value) return true;
       }
     }
     return false;
@@ -569,7 +649,11 @@
     state.history.push({
       tiles: state.tiles.map(t => ({ id: t.id, value: t.value, row: t.row, col: t.col })),
       score: state.score,
-      combo: state.combo
+      combo: state.combo,
+      stone: state.stone ? { ...state.stone } : null,
+      shiftMoves: state.shiftMoves,
+      lockedDir: state.lockedDir,
+      lockedSteps: state.lockedSteps
     });
     if (state.history.length > MAX_UNDO_HISTORY) {
       state.history.shift();
@@ -580,11 +664,7 @@
   function cancelTool() {
     activeTool = null;
     swapFirstId = null;
-    setHintMessage(
-      state.mode === 'blitz'
-        ? '限時搶分中！連擊可獲得額外加成'
-        : '滑動或使用方向鍵合併相同數字'
-    );
+    setHintMessage(getDefaultHintText());
     syncAllTilePositions();
     updateHUD();
   }
@@ -606,6 +686,10 @@
     state.tiles = snap.tiles.map(t => ({ ...t }));
     state.score = snap.score;
     state.combo = snap.combo;
+    state.stone = snap.stone ? { ...snap.stone } : null;
+    state.shiftMoves = snap.shiftMoves || 0;
+    state.lockedDir = snap.lockedDir || null;
+    state.lockedSteps = snap.lockedSteps || 0;
     state.boosters.undo -= 1;
     clearTileDOM();
     syncAllTilePositions();
@@ -1177,6 +1261,9 @@
     measureBoard();
 
     if (loaded && state.tiles.length > 0) {
+      if (state.mode === 'shift' && !state.stone) {
+        relocateStone(false);
+      }
       clearTileDOM();
       syncAllTilePositions();
       updateHUD();

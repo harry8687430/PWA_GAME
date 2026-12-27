@@ -805,6 +805,7 @@
     state.phase = 'enemy';
     selectedId = null;
     previewTargetId = null;
+    inspectedEnemyId = null;
     render();
     setContext('敵方行動中…', '觀察敵人的移動與反擊');
 
