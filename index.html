@@ -1,15 +1,14 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" data-theme="light">
+<html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>數曜 — 陶韻合數益智手遊</title>
-  <meta name="description" content="溫潤陶釉手感的離線 PWA 數字拼合解謎手遊，滑動合數、累積連擊，支援經典與限時雙模式與手機桌面安裝。" />
-  <meta name="theme-color" content="#F3ECE0" id="meta-theme-color" />
+  <title>口袋小遊盒 — 離線 PWA 手遊合輯</title>
+  <meta name="description" content="隨時打開、隨時中斷的離線 PWA 手遊合輯：包含《糰糰元素戰》與《數曜》。" />
+  <meta name="theme-color" content="#F7F1E5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="數曜" />
+  <meta name="apple-mobile-web-app-title" content="口袋小遊盒" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
@@ -19,199 +18,107 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top Header -->
-    <header class="app-header">
-      <div class="brand-group">
-        <div class="brand-mark" aria-hidden="true">
-          <img src="./icons/icon-192.png" alt="" />
-        </div>
-        <div class="brand-text">
-          <h1>數曜</h1>
-          <span class="brand-subtitle">滑動陶磚・合數昇華</span>
-        </div>
+  <main class="hub-shell">
+    <header class="hub-header">
+      <div>
+        <h1>口袋小遊盒</h1>
+        <p class="hub-sub">搭車、等電梯、候機皆宜・無倒數壓力・自動存檔</p>
       </div>
-
-      <div class="header-actions">
-        <button id="btn-install" class="icon-btn install-btn" type="button" aria-label="安裝到桌面" title="安裝到桌面" hidden>
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3v12" />
-            <path d="m7 10 5 5 5-5" />
-            <path d="M5 21h14" />
-          </svg>
-        </button>
-        <button id="btn-sound" class="icon-btn" type="button" aria-label="切換音效" title="切換音效">
-          <svg id="icon-sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M11 5 6 9H2v6h4l5 4V5Z" />
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-          </svg>
-          <svg id="icon-sound-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden>
-            <path d="M11 5 6 9H2v6h4l5 4V5Z" />
-            <line x1="22" x2="16" y1="9" y2="15" />
-            <line x1="16" x2="22" y1="9" y2="15" />
-          </svg>
-        </button>
-        <button id="btn-theme" class="icon-btn" type="button" aria-label="切換主題" title="切換主題">
-          <svg id="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-          </svg>
-          <svg id="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden>
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2" />
-            <path d="M12 20v2" />
-            <path d="m4.93 4.93 1.41 1.41" />
-            <path d="m17.66 17.66 1.41 1.41" />
-            <path d="M2 12h2" />
-            <path d="M20 12h2" />
-            <path d="m6.34 17.66-1.41 1.41" />
-            <path d="m19.07 4.93-1.41 1.41" />
-          </svg>
-        </button>
-        <button id="btn-restart" class="icon-btn" type="button" aria-label="重新開始" title="重新開始">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-            <path d="M3 3v5h5" />
-          </svg>
-        </button>
-      </div>
+      <button id="btn-hub-install" class="install-pill" type="button" hidden>安裝到桌面</button>
     </header>
 
-    <!-- Mode Switch + Scores -->
-    <section class="hud-panel" aria-label="分數與模式">
-      <div class="mode-switch" role="tablist" aria-label="遊戲模式">
-        <button id="mode-classic" class="mode-btn is-active" type="button" role="tab" aria-selected="true">經典</button>
-        <button id="mode-blitz" class="mode-btn" type="button" role="tab" aria-selected="false">限時</button>
-      </div>
+    <section class="game-list" aria-label="遊戲列表">
+      <!-- Game 1: 糰糰元素戰 -->
+      <a class="game-card card-tuan" href="./tuan-tactics/">
+        <div class="card-thumb">
+          <img src="./tuan-tactics/icon-192.png" alt="糰糰元素戰圖示" />
+        </div>
+        <div class="card-body">
+          <div class="card-top">
+            <h2>糰糰元素戰</h2>
+            <span class="tag-new">NEW</span>
+          </div>
+          <p class="card-desc">焰刺蝟、露蠑螈、霜海豹的輕量元素戰棋！5 關章節、三種元素反應、免費重置本回合。</p>
+          <div class="card-meta">
+            <span id="meta-tuan" class="meta-pill">準備出戰・第 1 / 5 關</span>
+            <span class="play-arrow">開始 →</span>
+          </div>
+        </div>
+      </a>
 
-      <div class="score-group">
-        <div class="score-box">
-          <span class="score-label">分數</span>
-          <strong id="score-value" class="score-num">0</strong>
-          <div id="score-delta-layer" class="score-delta-layer" aria-hidden="true"></div>
+      <!-- Game 2: 數曜 -->
+      <a class="game-card card-suyao" href="./suyao/">
+        <div class="card-thumb">
+          <img src="./icons/icon-192.png" alt="數曜圖示" />
         </div>
-        <div class="score-box score-best">
-          <span class="score-label">最高</span>
-          <strong id="best-value" class="score-num">0</strong>
+        <div class="card-body">
+          <div class="card-top">
+            <h2>數曜</h2>
+            <span class="tag-classic">益智合數</span>
+          </div>
+          <p class="card-desc">溫潤陶釉手感的數字拼合遊戲，支援經典與限時模式、連擊加分與三種實用道具。</p>
+          <div class="card-meta">
+            <span id="meta-suyao" class="meta-pill">尚未開始</span>
+            <span class="play-arrow">開始 →</span>
+          </div>
         </div>
-      </div>
+      </a>
     </section>
 
-    <!-- Status / Timer Strip -->
-    <div class="status-strip">
-      <div id="blitz-bar" class="blitz-bar" hidden>
-        <div class="blitz-meta">
-          <span class="blitz-label">剩餘時間</span>
-          <strong id="blitz-time">02:00</strong>
-        </div>
-        <div class="blitz-track">
-          <div id="blitz-fill" class="blitz-fill"></div>
-        </div>
-      </div>
-
-      <div id="status-hint" class="status-hint">
-        <span id="hint-text">滑動或使用方向鍵合併相同數字</span>
-        <span id="combo-badge" class="combo-badge" hidden>連擊 ×2</span>
-      </div>
-    </div>
-
-    <!-- Main Game Board -->
-    <main class="board-stage">
-      <div id="board-frame" class="board-frame" role="application" aria-label="4乘4 數字拼合棋盤">
-        <div class="grid-slots" aria-hidden="true">
-          <div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div>
-          <div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div>
-          <div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div>
-          <div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div>
-        </div>
-        <div id="tiles-layer" class="tiles-layer"></div>
-        <div id="effects-layer" class="effects-layer" aria-hidden="true"></div>
-      </div>
-    </main>
-
-    <!-- Booster Dock -->
-    <footer class="booster-dock" aria-label="道具列">
-      <button id="booster-undo" class="booster-btn" type="button">
-        <span class="booster-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 14 4 9l5-5" />
-            <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />
-          </svg>
-        </span>
-        <span class="booster-name">復原</span>
-        <span id="count-undo" class="booster-count">3</span>
-      </button>
-
-      <button id="booster-hammer" class="booster-btn" type="button">
-        <span class="booster-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m15 12-8.5 8.5c-.83.83-2.17.83-3 0 0 0 0 0 0 0a2.12 2.12 0 0 1 0-3L12 9" />
-            <path d="M17.64 15 22 10.64" />
-            <path d="m20.91 11.7-1.25-1.25c-.6-.6-.93-1.4-.93-2.25v-.86L16.01 4.6a5.56 5.56 0 0 0-3.94-1.64H9l.92.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h2.47l2.26 1.91" />
-          </svg>
-        </span>
-        <span class="booster-name">敲碎</span>
-        <span id="count-hammer" class="booster-count">2</span>
-      </button>
-
-      <button id="booster-swap" class="booster-btn" type="button">
-        <span class="booster-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m16 3 4 4-4 4" />
-            <path d="M20 7H4" />
-            <path d="m8 21-4-4 4-4" />
-            <path d="M4 17h16" />
-          </svg>
-        </span>
-        <span class="booster-name">換位</span>
-        <span id="count-swap" class="booster-count">2</span>
-      </button>
+    <footer class="hub-footer">
+      <p>所有遊戲皆支援離線遊玩，每步操作自動儲存於本機。</p>
     </footer>
+  </main>
 
-    <!-- Milestone / Charge Progress Note -->
-    <p class="progress-caption" id="progress-caption">每合出 128 以上高階陶磚，隨機補充 1 個道具</p>
-  </div>
+  <script>
+    (() => {
+      // Show live saved progress from localStorage
+      try {
+        const tuanRaw = localStorage.getItem('tuan_tactics_state_v1');
+        if (tuanRaw) {
+          const t = JSON.parse(tuanRaw);
+          const cleared = Array.isArray(t.clearedStages) ? t.clearedStages.length : 0;
+          const cur = (Number(t.stageIndex) || 0) + 1;
+          const el = document.getElementById('meta-tuan');
+          el.textContent = cleared >= 5
+            ? `已全通關（5/5 關）`
+            : `進度：第 ${cur} / 5 關・已過 ${cleared} 關`;
+        }
+      } catch (_) {}
 
-  <!-- Game Over / Win / Pause Modal -->
-  <div id="overlay-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
-    <div class="modal-card">
-      <div class="modal-emblem" id="modal-emblem">2048</div>
-      <h2 id="modal-title">曜石成就</h2>
-      <p id="modal-desc">你成功合出了 2048 陶磚！要繼續挑戰更高分嗎？</p>
+      try {
+        const suyaoRaw = localStorage.getItem('suyao_pwa_state_v1');
+        if (suyaoRaw) {
+          const s = JSON.parse(suyaoRaw);
+          const best = Math.max(Number(s.bestClassic) || 0, Number(s.bestBlitz) || 0);
+          const el = document.getElementById('meta-suyao');
+          el.textContent = best > 0 ? `最高紀錄：${best.toLocaleString('en-US')} 分` : '有進行中的棋局';
+        }
+      } catch (_) {}
 
-      <div class="modal-stats">
-        <div class="modal-stat">
-          <span>本局分數</span>
-          <strong id="modal-score">0</strong>
-        </div>
-        <div class="modal-stat">
-          <span>最高方塊</span>
-          <strong id="modal-max-tile">0</strong>
-        </div>
-        <div class="modal-stat">
-          <span>最高紀錄</span>
-          <strong id="modal-best">0</strong>
-        </div>
-      </div>
+      // Register unified Service Worker
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
 
-      <div class="modal-actions">
-        <button id="btn-modal-secondary" class="btn-secondary" type="button">繼續挑戰</button>
-        <button id="btn-modal-primary" class="btn-primary" type="button">再來一局</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- iOS Install Hint Modal -->
-  <div id="ios-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ios-modal-title" hidden>
-    <div class="modal-card">
-      <h2 id="ios-modal-title">加入手機主畫面</h2>
-      <p>在 Safari 點擊底部的「分享」圖示，再選擇「加入主畫面」，即可像原生手遊一樣全螢幕離線遊玩數曜。</p>
-      <div class="modal-actions">
-        <button id="btn-ios-close" class="btn-primary" type="button">我知道了</button>
-      </div>
-    </div>
-  </div>
-
-  <script src="./game.js" defer></script>
+      // PWA install button
+      let deferredPrompt = null;
+      const btnInstall = document.getElementById('btn-hub-install');
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        btnInstall.hidden = false;
+      });
+      btnInstall.addEventListener('click', async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        btnInstall.hidden = true;
+      });
+    })();
+  </script>
 </body>
 </html>

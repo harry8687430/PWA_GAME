@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>糰糰元素戰 — 輕量元素戰棋 PWA</title>
+  <meta name="description" content="極簡手繪風小生物 × 三種基礎元素反應（蒸發、融化、凍結），隨時中斷續玩的輕量回合制戰棋手遊。" />
+  <meta name="theme-color" content="#FCF7EC" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="../manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <!-- Top Header -->
+    <header class="top-bar">
+      <div class="top-left">
+        <a href="../" class="tool-btn" aria-label="返回遊戲盒" title="返回遊戲盒">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+        </a>
+        <div class="title-block">
+          <h1>糰糰元素戰</h1>
+          <div class="stage-meta">
+            <span id="stage-pill" class="stage-pill">第 1 / 5 關</span>
+            <span id="stage-name" class="stage-name">小水窪初遇</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button id="btn-stages" class="tool-btn" type="button" aria-label="選擇關卡" title="選擇關卡">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          </svg>
+        </button>
+        <button id="btn-sound" class="tool-btn" type="button" aria-label="切換音效" title="切換音效">
+          <svg id="icon-sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          </svg>
+          <svg id="icon-sound-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" hidden>
+            <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+            <line x1="22" x2="16" y1="9" y2="15" />
+            <line x1="16" x2="22" y1="9" y2="15" />
+          </svg>
+        </button>
+        <button id="btn-help" class="tool-btn" type="button" aria-label="元素反應說明" title="元素反應說明">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+            <line x1="12" x2="12.01" y1="17" y2="17" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Single-line Elemental Reaction Legend & Turn Counter -->
+    <section class="info-bar" aria-label="元素反應與回合資訊">
+      <div class="reaction-strip">
+        <span class="rx-chip rx-vapor">🔥+💧 蒸發 +1</span>
+        <span class="rx-chip rx-melt">🔥+❄️ 融化 +2</span>
+        <span class="rx-chip rx-freeze">💧+❄️ 凍結</span>
+      </div>
+      <div class="turn-badge" id="turn-badge">第 1 回合</div>
+    </section>
+
+    <!-- Main 5x6 Tactical Board -->
+    <main class="board-wrap">
+      <div id="board" class="board" role="grid" aria-label="5乘6 元素戰棋棋盤"></div>
+      <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
+    </main>
+
+    <!-- Context Info / Deterministic Attack Preview Strip -->
+    <section id="context-card" class="context-card" aria-live="polite">
+      <div id="context-main" class="context-main">
+        <span class="context-title" id="context-title">點擊一隻我方小糰開始行動</span>
+        <span class="context-sub" id="context-sub">紅框為敵人下回合攻擊位置・水窪會附著水元素</span>
+      </div>
+      <button id="btn-confirm-attack" class="confirm-atk-btn" type="button" hidden>確認攻擊</button>
+    </section>
+
+    <!-- Bottom Action Controls -->
+    <footer class="controls-row">
+      <button id="btn-reset-turn" class="ctrl-btn ctrl-muted" type="button">
+        <span>重置本回合</span>
+      </button>
+      <button id="btn-wait" class="ctrl-btn ctrl-muted" type="button" disabled>
+        <span>待機</span>
+      </button>
+      <button id="btn-end-turn" class="ctrl-btn ctrl-primary" type="button">
+        <span>結束回合</span>
+      </button>
+    </footer>
+  </div>
+
+  <!-- Stage Clear / Defeat / Chapter Complete Modal -->
+  <div id="result-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
+    <div class="modal-card">
+      <div id="result-badge" class="result-badge">過關！</div>
+      <h2 id="result-title">第 1 關完成</h2>
+      <p id="result-desc">小糰們配合得太棒了！下一關有更多地形與元素組合等著你。</p>
+      <div class="result-stats">
+        <div class="stat-pill">
+          <span>回合數</span>
+          <strong id="stat-turns">3</strong>
+        </div>
+        <div class="stat-pill">
+          <span>元素反應</span>
+          <strong id="stat-reactions">2</strong>
+        </div>
+        <div class="stat-pill">
+          <span>存活小糰</span>
+          <strong id="stat-alive">3 / 3</strong>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-result-secondary" class="ctrl-btn ctrl-muted" type="button">重玩本關</button>
+        <button id="btn-result-primary" class="ctrl-btn ctrl-primary" type="button">下一關</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stage Select Modal -->
+  <div id="stages-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="stages-title" hidden>
+    <div class="modal-card">
+      <h2 id="stages-title">選擇關卡</h2>
+      <p class="modal-sub">一章共 5 關，隨時可重玩或中斷續戰</p>
+      <div id="stage-list" class="stage-list"></div>
+      <div class="modal-actions">
+        <button id="btn-stages-close" class="ctrl-btn ctrl-muted" type="button">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Help Modal -->
+  <div id="help-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
+    <div class="modal-card help-card">
+      <h2 id="help-title">極簡玩法小抄</h2>
+      <div class="help-section">
+        <h3>我方三隻元素小夥伴</h3>
+        <ul class="help-list">
+          <li><strong>🔥 焰刺蝟</strong>（火・刺蝟）：走 2 格・貼身打 1 格・傷害 <strong>2</strong></li>
+          <li><strong>💧 露蠑螈</strong>（水・六角恐龍）：走 2 格・遠射 2 格・傷害 <strong>1</strong></li>
+          <li><strong>❄️ 霜海豹</strong>（冰・小海豹）：走 2 格・射程 1～2 格・傷害 <strong>1</strong></li>
+        </ul>
+      </div>
+      <div class="help-section">
+        <h3>三種元素反應（先上元素，再觸發）</h3>
+        <ul class="help-list">
+          <li><strong>🔥 + 💧 蒸發</strong>：額外 <strong>+1 傷害</strong></li>
+          <li><strong>🔥 + ❄️ 融化</strong>：額外 <strong>+2 傷害</strong>（高爆發！）</li>
+          <li><strong>💧 + ❄️ 凍結</strong>：凍住敵人 1 回合，<strong>直接取消攻擊預告</strong></li>
+        </ul>
+      </div>
+      <div class="help-section">
+        <h3>小提示</h3>
+        <p class="help-tip">踩進<strong>藍色水窪</strong>會自動附著水元素；<strong>石頭</strong>阻擋走路但遠程攻擊可飛越。隨時可按「重置本回合」免費重擺！</p>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-help-close" class="ctrl-btn ctrl-primary" type="button">開始戰鬥</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./game.js" defer></script>
+</body>
+</html>

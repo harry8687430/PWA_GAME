@@ -1,13 +1,22 @@
-const CACHE_NAME = 'suyao-pwa-v2';
+const CACHE_NAME = 'pocket-gamebox-pwa-v3';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './styles.css',
-  './game.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/apple-touch-icon.png'
+  './icons/apple-touch-icon.png',
+  './tuan-tactics/',
+  './tuan-tactics/index.html',
+  './tuan-tactics/styles.css',
+  './tuan-tactics/game.js',
+  './tuan-tactics/icon-192.png',
+  './suyao/',
+  './suyao/index.html',
+  './suyao/styles.css',
+  './suyao/game.js',
+  './suyao/icons/icon-192.png'
 ];
 
 self.addEventListener('install', (event) => {
