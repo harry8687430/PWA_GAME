@@ -90,7 +90,7 @@
         const suyaoRaw = localStorage.getItem('suyao_pwa_state_v1');
         if (suyaoRaw) {
           const s = JSON.parse(suyaoRaw);
-          const best = Math.max(Number(s.bestClassic) || 0, Number(s.bestBlitz) || 0);
+          const best = Math.max(Number(s.bestClassic) || 0, Number(s.bestBlitz) || 0, Number(s.bestShift) || 0);
           const el = document.getElementById('meta-suyao');
           el.textContent = best > 0 ? `最高紀錄：${best.toLocaleString('en-US')} 分` : '有進行中的棋局';
         }

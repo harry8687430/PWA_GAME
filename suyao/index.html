@@ -87,6 +87,7 @@
       <div class="mode-switch" role="tablist" aria-label="遊戲模式">
         <button id="mode-classic" class="mode-btn is-active" type="button" role="tab" aria-selected="true">經典</button>
         <button id="mode-blitz" class="mode-btn" type="button" role="tab" aria-selected="false">限時</button>
+        <button id="mode-shift" class="mode-btn" type="button" role="tab" aria-selected="false">變局</button>
       </div>
 
       <div class="score-group">
@@ -112,6 +113,11 @@
         <div class="blitz-track">
           <div id="blitz-fill" class="blitz-fill"></div>
         </div>
+      </div>
+
+      <div id="shift-bar" class="shift-bar" hidden>
+        <span id="shift-stone-chip" class="shift-chip">窯石搬家：剩 15 步</span>
+        <span id="shift-lock-chip" class="shift-chip is-safe">四向暢通</span>
       </div>
 
       <div id="status-hint" class="status-hint">

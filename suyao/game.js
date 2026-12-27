@@ -222,10 +222,16 @@
         score: state.score,
         bestClassic: state.bestClassic,
         bestBlitz: state.bestBlitz,
+        bestShift: state.bestShift,
         hasWon: state.hasWon,
         keepPlaying: state.keepPlaying,
         isGameOver: state.isGameOver,
         blitzRemaining: state.blitzRemaining,
+        stone: state.stone,
+        shiftMoves: state.shiftMoves,
+        lockedDir: state.lockedDir,
+        lockedSteps: state.lockedSteps,
+        recentDirs: state.recentDirs,
         boosters: state.boosters
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -241,7 +247,7 @@
       const saved = JSON.parse(raw);
       if (!saved || !Array.isArray(saved.tiles)) return false;
 
-      state.mode = saved.mode === 'blitz' ? 'blitz' : 'classic';
+      state.mode = ['classic', 'blitz', 'shift'].includes(saved.mode) ? saved.mode : 'classic';
       state.theme = saved.theme === 'dark' ? 'dark' : 'light';
       state.muted = Boolean(saved.muted);
       state.tiles = saved.tiles.map(t => ({
@@ -254,10 +260,16 @@
       state.score = Number(saved.score) || 0;
       state.bestClassic = Number(saved.bestClassic) || 0;
       state.bestBlitz = Number(saved.bestBlitz) || 0;
+      state.bestShift = Number(saved.bestShift) || 0;
       state.hasWon = Boolean(saved.hasWon);
       state.keepPlaying = Boolean(saved.keepPlaying);
       state.isGameOver = Boolean(saved.isGameOver);
       state.blitzRemaining = typeof saved.blitzRemaining === 'number' ? saved.blitzRemaining : BLITZ_SECONDS;
+      state.stone = saved.stone && typeof saved.stone.row === 'number' ? saved.stone : null;
+      state.shiftMoves = Number(saved.shiftMoves) || 0;
+      state.lockedDir = saved.lockedDir || null;
+      state.lockedSteps = Number(saved.lockedSteps) || 0;
+      state.recentDirs = Array.isArray(saved.recentDirs) ? saved.recentDirs.slice(-10) : [];
       if (saved.boosters) {
         state.boosters = {
           undo: Math.max(0, Math.min(MAX_BOOSTER_COUNT, Number(saved.boosters.undo) || 0)),
@@ -376,15 +388,19 @@
     setTimeout(() => node.remove(), 750);
   }
 
+  function getDefaultHintText() {
+    if (state.mode === 'blitz') return '限時搶分中！連擊可獲得額外加成';
+    if (state.mode === 'shift') return '變局中：窯石會搬家，偶爾封印一個方向 3 步';
+    return '滑動或使用方向鍵合併相同數字';
+  }
+
   function setHintMessage(text, isTemp = false, duration = 2200) {
     clearTimeout(hintTimer);
     el.hintText.textContent = text;
     if (isTemp) {
       hintTimer = setTimeout(() => {
         if (!activeTool) {
-          el.hintText.textContent = state.mode === 'blitz'
-            ? '限時搶分中！連擊可獲得額外加成'
-            : '滑動或使用方向鍵合併相同數字';
+          el.hintText.textContent = getDefaultHintText();
         }
       }, duration);
     }
@@ -392,7 +408,9 @@
 
   /* ---------------- HUD Update ---------------- */
   function getBestScore() {
-    return state.mode === 'blitz' ? state.bestBlitz : state.bestClassic;
+    if (state.mode === 'blitz') return state.bestBlitz;
+    if (state.mode === 'shift') return state.bestShift;
+    return state.bestClassic;
   }
 
   function updateHUD() {
@@ -400,6 +418,7 @@
     const best = getBestScore();
     if (state.score > best) {
       if (state.mode === 'blitz') state.bestBlitz = state.score;
+      else if (state.mode === 'shift') state.bestShift = state.score;
       else state.bestClassic = state.score;
     }
     el.bestValue.textContent = getBestScore().toLocaleString('en-US');
@@ -408,9 +427,31 @@
     el.modeClassic.setAttribute('aria-selected', String(state.mode === 'classic'));
     el.modeBlitz.classList.toggle('is-active', state.mode === 'blitz');
     el.modeBlitz.setAttribute('aria-selected', String(state.mode === 'blitz'));
+    if (el.modeShift) {
+      el.modeShift.classList.toggle('is-active', state.mode === 'shift');
+      el.modeShift.setAttribute('aria-selected', String(state.mode === 'shift'));
+    }
 
     el.blitzBar.hidden = state.mode !== 'blitz';
     if (state.mode === 'blitz') updateBlitzUI();
+
+    if (el.shiftBar) {
+      el.shiftBar.hidden = state.mode !== 'shift';
+      if (state.mode === 'shift') {
+        const rem = STONE_MOVE_INTERVAL - (state.shiftMoves % STONE_MOVE_INTERVAL);
+        el.shiftStoneChip.textContent = `窯石搬家：剩 ${rem} 步`;
+        if (state.lockedDir && state.lockedSteps > 0) {
+          el.shiftLockChip.textContent = `🔒 禁滑「${DIR_LABELS[state.lockedDir]}」剩 ${state.lockedSteps} 步`;
+          el.shiftLockChip.classList.add('is-locked');
+          el.shiftLockChip.classList.remove('is-safe');
+        } else {
+          const lockRem = LOCK_DIR_INTERVAL - (state.shiftMoves % LOCK_DIR_INTERVAL);
+          el.shiftLockChip.textContent = `四向暢通（${lockRem} 步後變局）`;
+          el.shiftLockChip.classList.remove('is-locked');
+          el.shiftLockChip.classList.add('is-safe');
+        }
+      }
+    }
 
     el.countUndo.textContent = String(state.boosters.undo);
     el.countHammer.textContent = String(state.boosters.hammer);
@@ -668,12 +709,27 @@
     if (isAnimating || state.isGameOver) return;
     if (activeTool) cancelTool();
 
+    // Respect locked direction in Shift mode
+    if (state.mode === 'shift' && state.lockedDir === direction && state.lockedSteps > 0) {
+      sound.noMove();
+      vibrate(15);
+      el.boardFrame.classList.remove('is-shake');
+      void el.boardFrame.offsetWidth;
+      el.boardFrame.classList.add('is-shake');
+      setHintMessage(`「${DIR_LABELS[direction]}」暫時封印中（剩 ${state.lockedSteps} 步）`, true, 1500);
+      return;
+    }
+
     const vec = VECTORS[direction];
     if (!vec) return;
 
     const snapshotTiles = state.tiles.map(t => ({ ...t }));
     const snapshotScore = state.score;
     const snapshotCombo = state.combo;
+    const snapshotStone = state.stone ? { ...state.stone } : null;
+    const snapshotShiftMoves = state.shiftMoves;
+    const snapshotLockedDir = state.lockedDir;
+    const snapshotLockedSteps = state.lockedSteps;
 
     const rows = [0, 1, 2, 3];
     const cols = [0, 1, 2, 3];
@@ -701,7 +757,8 @@
         while (
           nextR >= 0 && nextR < GRID_SIZE &&
           nextC >= 0 && nextC < GRID_SIZE &&
-          !grid[nextR][nextC]
+          !grid[nextR][nextC] &&
+          !isStoneAt(nextR, nextC)
         ) {
           curR = nextR;
           curC = nextC;
@@ -711,7 +768,8 @@
 
         const obstacle = (
           nextR >= 0 && nextR < GRID_SIZE &&
-          nextC >= 0 && nextC < GRID_SIZE
+          nextC >= 0 && nextC < GRID_SIZE &&
+          !isStoneAt(nextR, nextC)
         ) ? grid[nextR][nextC] : null;
 
         if (obstacle && obstacle.value === tile.value && !mergedIds.has(obstacle.id)) {
@@ -747,9 +805,13 @@
     state.history.push({
       tiles: snapshotTiles,
       score: snapshotScore,
-      combo: snapshotCombo
+      combo: snapshotCombo,
+      stone: snapshotStone,
+      shiftMoves: snapshotShiftMoves,
+      lockedDir: snapshotLockedDir,
+      lockedSteps: snapshotLockedSteps
     });
-    if (state.history.length > MAX_BOOSTER_COUNT + 2) state.history.shift();
+    if (state.history.length > MAX_UNDO_HISTORY) state.history.shift();
 
     isAnimating = true;
 
@@ -808,8 +870,35 @@
         createTileElement(spawned, true, false);
       }
 
+      let shiftToast = null;
+      if (state.mode === 'shift') {
+        state.shiftMoves += 1;
+        state.recentDirs.push(direction);
+        if (state.recentDirs.length > 10) state.recentDirs.shift();
+
+        if (state.lockedDir && state.lockedSteps > 0) {
+          state.lockedSteps -= 1;
+          if (state.lockedSteps <= 0) {
+            state.lockedDir = null;
+            shiftToast = '方向解封，四向暢通！';
+          }
+        }
+
+        if (state.shiftMoves > 0 && state.shiftMoves % STONE_MOVE_INTERVAL === 0) {
+          if (relocateStone(true)) {
+            shiftToast = '窯石搬家囉！順勢換個角度滑吧';
+          }
+        } else if (state.shiftMoves > 0 && state.shiftMoves % LOCK_DIR_INTERVAL === 0 && !state.lockedDir) {
+          state.lockedDir = pickLockDirection();
+          state.lockedSteps = LOCK_DIR_DURATION;
+          shiftToast = `變局！接下來 ${LOCK_DIR_DURATION} 步禁滑「${DIR_LABELS[state.lockedDir]}」`;
+        }
+      }
+
       if (grantedLabel) {
         setHintMessage(`合出 ${highestMerge}！獲得「${grantedLabel}」道具 +1`, true, 2400);
+      } else if (shiftToast) {
+        setHintMessage(shiftToast, true, 2300);
       }
 
       isAnimating = false;
@@ -887,6 +976,11 @@
     state.keepPlaying = false;
     state.isGameOver = false;
     state.blitzRemaining = BLITZ_SECONDS;
+    state.stone = null;
+    state.shiftMoves = 0;
+    state.lockedDir = null;
+    state.lockedSteps = 0;
+    state.recentDirs = [];
     state.boosters = { undo: 3, hammer: 2, swap: 2 };
     state.history = [];
 
@@ -896,11 +990,11 @@
     if (t1) createTileElement(t1, true, false);
     if (t2) createTileElement(t2, true, false);
 
-    setHintMessage(
-      mode === 'blitz'
-        ? '限時搶分中！連擊可獲得額外加成'
-        : '滑動或使用方向鍵合併相同數字'
-    );
+    if (mode === 'shift') {
+      relocateStone(false);
+    }
+
+    setHintMessage(getDefaultHintText());
     updateHUD();
     saveState();
 
@@ -1035,6 +1129,12 @@
     el.modeBlitz.addEventListener('click', () => {
       if (state.mode !== 'blitz') startNewGame('blitz');
     });
+
+    if (el.modeShift) {
+      el.modeShift.addEventListener('click', () => {
+        if (state.mode !== 'shift') startNewGame('shift');
+      });
+    }
 
     el.boosterUndo.addEventListener('click', handleUndo);
     el.boosterHammer.addEventListener('click', () => toggleTool('hammer'));
