@@ -318,6 +318,7 @@
     iconSoundOff: document.getElementById('icon-sound-off'),
     btnHelp: document.getElementById('btn-help'),
     btnStages: document.getElementById('btn-stages'),
+    btnDanger: document.getElementById('btn-danger'),
     resultModal: document.getElementById('result-modal'),
     resultBadge: document.getElementById('result-badge'),
     resultTitle: document.getElementById('result-title'),
@@ -349,6 +350,8 @@
 
   let selectedId = null;
   let previewTargetId = null;
+  let inspectedEnemyId = null;
+  let showDangerArea = true;
 
   /* ---------------- Persistence ---------------- */
   function saveState() {
@@ -444,6 +447,47 @@
       const d = dist(ally.r, ally.c, u.r, u.c);
       return d >= ally.rangeMin && d <= ally.rangeMax;
     });
+  }
+
+  function getEnemyThreatCells(enemy) {
+    const threatened = new Set();
+    if (!enemy || enemy.hp <= 0 || enemy.frozen) return threatened;
+
+    // BFS reachable standing positions for enemy (move steps, blocked by rocks & other units)
+    const visited = new Set([`${enemy.r},${enemy.c}`]);
+    const queue = [{ r: enemy.r, c: enemy.c, d: 0 }];
+    const standSpots = [{ r: enemy.r, c: enemy.c }];
+    const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      if (cur.d >= (enemy.move || 1)) continue;
+      for (const [dr, dc] of dirs) {
+        const nr = cur.r + dr;
+        const nc = cur.c + dc;
+        if (!inBounds(nr, nc)) continue;
+        if (state.terrain[nr][nc] === 'rock') continue;
+        const occ = unitAt(nr, nc);
+        if (occ && occ.id !== enemy.id) continue;
+        const k = `${nr},${nc}`;
+        if (visited.has(k)) continue;
+        visited.add(k);
+        standSpots.push({ r: nr, c: nc });
+        queue.push({ r: nr, c: nc, d: cur.d + 1 });
+      }
+    }
+
+    // From each standing spot, mark adjacent attackable tiles (range 1)
+    for (const spot of standSpots) {
+      for (const [dr, dc] of dirs) {
+        const ar = spot.r + dr;
+        const ac = spot.c + dc;
+        if (!inBounds(ar, ac)) continue;
+        if (state.terrain[ar][ac] === 'rock') continue;
+        threatened.add(`${ar},${ac}`);
+      }
+    }
+    return threatened;
   }
 
   /* ---------------- Enemy Intent / Telegraph ---------------- */
@@ -704,6 +748,7 @@
     // 3. Clicking an ally to select/deselect
     if (clickedUnit && clickedUnit.team === 'ally') {
       previewTargetId = null;
+      inspectedEnemyId = null;
       if (clickedUnit.acted) {
         sfx.tap();
         selectedId = null;
@@ -718,7 +763,7 @@
         const rangeText = clickedUnit.rangeMax === 1 ? '貼身 1 格' : `射程 1～${clickedUnit.rangeMax} 格`;
         setContext(
           `${ELEMENT_META[clickedUnit.element].icon} ${clickedUnit.name}（傷害 ${clickedUnit.atk}・${rangeText}）`,
-          clickedUnit.moved ? '點擊紅框敵人攻擊，或按「待機」' : '點藍色格子移動，或直接點紅框敵人攻擊'
+          clickedUnit.moved ? '點擊紅框敵人攻擊，或按「待機」' : '藍格可移動（紅斜線為敵人攻擊範圍）'
         );
       } else {
         setDefaultContext();
@@ -726,18 +771,21 @@
       return;
     }
 
-    // 4. Clicking an enemy to inspect its telegraph
+    // 4. Clicking an enemy to inspect its full attack range & telegraph
     if (clickedUnit && clickedUnit.team === 'enemy') {
       sfx.tap();
       selectedId = null;
       previewTargetId = null;
+      inspectedEnemyId = inspectedEnemyId === clickedUnit.id ? null : clickedUnit.id;
       render();
-      const auraTxt = clickedUnit.aura ? `目前附著 ${ELEMENT_META[clickedUnit.aura].icon}${ELEMENT_META[clickedUnit.aura].name}` : '目前無元素附著';
+      if (!inspectedEnemyId) {
+        setDefaultContext();
+        return;
+      }
+      const auraTxt = clickedUnit.aura ? `目前附著 ${ELEMENT_META[clickedUnit.aura].icon}${ELEMENT_META[clickedUnit.aura].name}` : '無元素附著';
       const intentTxt = clickedUnit.frozen
-        ? '已凍結！下回合無法移動與攻擊'
-        : (clickedUnit.intent && (clickedUnit.intent.type === 'attack' || clickedUnit.intent.type === 'move_attack'))
-          ? `下回合將攻擊紅框目標（造成 ${clickedUnit.intent.dmg} 傷害）`
-          : '下回合將向前靠近我方';
+        ? '已凍結！下回合無法移動與攻擊（危險範圍已消失）'
+        : `攻擊力 ${clickedUnit.atk}・紅虛線區為牠下回合的攻擊範圍（再點一次取消）`;
       setContext(`${clickedUnit.name}（HP ${clickedUnit.hp}/${clickedUnit.maxHp}・${auraTxt}）`, intentTxt);
       return;
     }
@@ -745,6 +793,7 @@
     // 5. Clicking empty non-reachable cell clears selection
     selectedId = null;
     previewTargetId = null;
+    inspectedEnemyId = null;
     render();
     setDefaultContext();
   }
@@ -944,15 +993,35 @@
       selectedAlly ? getAttackableEnemies(selectedAlly).map(e => e.id) : []
     );
 
-    // Map telegraphed danger cells -> max dmg
+    // Map telegraphed danger cells -> max dmg, plus global & focused enemy threat ranges
     const dangerMap = new Map();
+    const globalThreatSet = new Set();
+    let focusedThreatSet = new Set();
+
+    const inspectedEnemy = inspectedEnemyId ? getUnitById(inspectedEnemyId) : null;
+    if (!inspectedEnemy) inspectedEnemyId = null;
+
     for (const u of state.units) {
-      if (u.team === 'enemy' && u.hp > 0 && !u.frozen && u.intent) {
-        if (u.intent.type === 'attack' || u.intent.type === 'move_attack') {
+      if (u.team === 'enemy' && u.hp > 0 && !u.frozen) {
+        if (u.intent && (u.intent.type === 'attack' || u.intent.type === 'move_attack')) {
           const key = `${u.intent.r},${u.intent.c}`;
           dangerMap.set(key, (dangerMap.get(key) || 0) + u.intent.dmg);
         }
+        if (showDangerArea || u.id === inspectedEnemyId) {
+          const cells = getEnemyThreatCells(u);
+          if (showDangerArea) {
+            cells.forEach(k => globalThreatSet.add(k));
+          }
+          if (u.id === inspectedEnemyId) {
+            focusedThreatSet = cells;
+          }
+        }
       }
+    }
+
+    if (el.btnDanger) {
+      el.btnDanger.classList.toggle('is-danger-on', showDangerArea);
+      el.btnDanger.setAttribute('aria-pressed', String(showDangerArea));
     }
 
     el.board.innerHTML = '';
@@ -973,6 +1042,8 @@
         }
 
         const key = `${r},${c}`;
+        if (globalThreatSet.has(key)) cell.classList.add('is-threat');
+        if (focusedThreatSet.has(key)) cell.classList.add('is-enemy-focus');
         if (reachableSet.has(key)) cell.classList.add('is-reachable');
 
         const dangerDmg = dangerMap.get(key);
@@ -987,6 +1058,7 @@
         const u = unitAt(r, c);
         if (u) {
           if (selectedAlly && u.id === selectedAlly.id) cell.classList.add('is-selected');
+          if (inspectedEnemyId && u.id === inspectedEnemyId) cell.classList.add('is-inspected-unit');
           if (attackableSet.has(u.id)) cell.classList.add('is-attackable');
           if (previewTargetId === u.id) cell.classList.add('is-preview-target');
 
@@ -1116,6 +1188,19 @@
       sfx.tap();
       el.stagesModal.hidden = true;
     });
+
+    if (el.btnDanger) {
+      el.btnDanger.addEventListener('click', () => {
+        sfx.tap();
+        showDangerArea = !showDangerArea;
+        render();
+        setDefaultContext(
+          showDangerArea
+            ? '已開啟敵人攻擊範圍（紅斜線格・點敵人可看單體範圍）'
+            : '已隱藏全體危險範圍（點擊敵人仍可查看單體攻擊範圍）'
+        );
+      });
+    }
 
     el.btnResultPrimary.addEventListener('click', () => {
       sfx.tap();
