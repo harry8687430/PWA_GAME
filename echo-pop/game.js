@@ -408,12 +408,11 @@
 
   /* ---------------- Shooting & Snapping ---------------- */
   function fireShot() {
-    sfx.unlock();
     if (isResolving || state.isGameOver || !el.slotModal.hidden || !el.helpModal.hidden) return;
-
-    pushUndo();
     const angle = getAimAngle();
-    const speed = 13.5;
+    sfx.unlock();
+    pushUndo();
+    const speed = 15;
     const ball = { ...state.currentBall };
     const wasAimArmed = state.aimArmed;
     state.aimArmed = false;
@@ -939,47 +938,56 @@
   }
 
   function stepPhysics(dt) {
+    const frameScale = dt * 60;
+    const subSteps = 2;
+    const stepScale = frameScale / subSteps;
+
     // Update projectiles
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const p = projectiles[i];
-      p.x += p.vx;
-      p.y += p.vy;
+      let hitDone = false;
+      for (let s = 0; s < subSteps; s++) {
+        p.x += p.vx * stepScale;
+        p.y += p.vy * stepScale;
 
-      if (p.x <= R + 4) {
-        p.x = R + 4;
-        p.vx = Math.abs(p.vx);
-        sfx.bounce();
-      } else if (p.x >= W - R - 4) {
-        p.x = W - R - 4;
-        p.vx = -Math.abs(p.vx);
-        sfx.bounce();
-      }
+        if (p.x <= R + 4) {
+          p.x = R + 4;
+          p.vx = Math.abs(p.vx);
+          sfx.bounce();
+        } else if (p.x >= W - R - 4) {
+          p.x = W - R - 4;
+          p.vx = -Math.abs(p.vx);
+          sfx.bounce();
+        }
 
-      let collided = p.y <= TOP_Y;
-      if (!collided) {
-        outer: for (let r = 0; r < state.rows.length; r++) {
-          for (let c = 0; c < colsInRow(r); c++) {
-            if (!state.rows[r].cells[c]) continue;
-            const pos = cellPos(r, c);
-            if (Math.hypot(p.x - pos.x, p.y - pos.y) <= DIAM - 4) {
-              collided = true;
-              break outer;
+        let collided = p.y <= TOP_Y;
+        if (!collided) {
+          outer: for (let r = 0; r < state.rows.length; r++) {
+            for (let c = 0; c < colsInRow(r); c++) {
+              if (!state.rows[r].cells[c]) continue;
+              const pos = cellPos(r, c);
+              if (Math.hypot(p.x - pos.x, p.y - pos.y) <= DIAM - 4) {
+                collided = true;
+                break outer;
+              }
             }
           }
         }
-      }
 
-      if (collided) {
-        projectiles.splice(i, 1);
-        const snap = findBestSnapCell(p.x, p.y);
-        if (snap) {
-          resolveSnap(snap.r, snap.c, { color: p.color, kind: p.kind });
-        } else {
-          // Safely absorbed if no slot above danger line (cannot kill yourself!)
-          showToast('無安全落點，已安全回收！');
-          finishTurn();
+        if (collided) {
+          projectiles.splice(i, 1);
+          const snap = findBestSnapCell(p.x, p.y);
+          if (snap) {
+            resolveSnap(snap.r, snap.c, { color: p.color, kind: p.kind });
+          } else {
+            showToast('無安全落點，已安全回收！');
+            finishTurn();
+          }
+          hitDone = true;
+          break;
         }
       }
+      if (hitDone) continue;
     }
 
     // Update particles
@@ -1100,7 +1108,10 @@
 
   /* ---------------- Event Bindings ---------------- */
   function bindEvents() {
-    el.canvas.addEventListener('click', fireShot);
+    el.canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      fireShot();
+    });
 
     el.btnSwap.addEventListener('click', () => {
       sfx.unlock();
@@ -1148,7 +1159,10 @@
       saveState();
     });
 
-    el.btnSlotStop.addEventListener('click', handleSlotStop);
+    el.btnSlotStop.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      handleSlotStop();
+    });
 
     el.btnSound.addEventListener('click', () => {
       state.muted = !state.muted;
