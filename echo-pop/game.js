@@ -1,0 +1,1198 @@
+/* ============================================================
+   搖擺回聲彈 ECHO POP — Turn-Based Swaying Bubble Shooter
+   - 4 Colors | Drop 1 row every 5 shots (0 real-time pressure)
+   - 4+ Match spawns an upward Echo Ball for chain reactions
+   - All-Clear or every 1,200 pts triggers 3-Reel Progressive Slot
+   ============================================================ */
+
+(() => {
+  'use strict';
+
+  const W = 380;
+  const H = 476;
+  const R = 22;
+  const DIAM = R * 2;
+  const ROW_H = 39;
+  const TOP_Y = 28;
+  const GRID_LEFT = (W - 7 * DIAM) / 2; // 36px
+  const DANGER_Y = 396;
+  const LAUNCH_X = W / 2;
+  const LAUNCH_Y = 442;
+  const DROP_EVERY = 5;
+  const SLOT_SCORE_STEP = 1200;
+  const STORAGE_KEY = 'echo_pop_pwa_v1';
+
+  const COLORS = [
+    { id: 0, fill: '#F07157', light: '#FAC0B3', name: '紅' },
+    { id: 1, fill: '#55A8E0', light: '#B8DFF8', name: '藍' },
+    { id: 2, fill: '#F2C94C', light: '#FBE8A6', name: '黃' },
+    { id: 3, fill: '#5CC49A', light: '#B8EBD4', name: '綠' }
+  ];
+
+  const SLOT_SYMBOLS = [
+    { id: 'aim',    ico: '🎯', name: '穩準', desc: '瞄準器 +1',       megaDesc: '超級大獎！瞄準器 +3' },
+    { id: 'undo',   ico: '↩️', name: '撤回', desc: '取消上一發 +1',   megaDesc: '超級大獎！撤回 +3' },
+    { id: 'wild',   ico: '🌈', name: '百搭', desc: '萬能百搭球 +1',   megaDesc: '超級大獎！百搭球 +3' },
+    { id: 'bomb',   ico: '💣', name: '爆破', desc: '隨機爆破球 +1',   megaDesc: '超級大獎！爆破球 +3' },
+    { id: 'shield', ico: '🛡️', name: '護盾', desc: '緩降護盾 3 發',   megaDesc: '超級大獎！緩降護盾 8 發' },
+    { id: 'score',  ico: '💎', name: '加分', desc: '分數 +180',       megaDesc: '超級大獎！全道具 +1 ＆ +600 分' }
+  ];
+
+  /* ---------------- Audio ---------------- */
+  class SoundFX {
+    constructor() {
+      this.ctx = null;
+      this.muted = false;
+    }
+    unlock() {
+      if (this.muted) return;
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) this.ctx = new AC();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    }
+    tone(f1, f2, dur = 0.09, type = 'triangle', gain = 0.07, delay = 0) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime + delay;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f1, now);
+      if (f2) o.frequency.exponentialRampToValueAtTime(Math.max(45, f2), now + dur);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(gain, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      o.connect(g);
+      g.connect(this.ctx.destination);
+      o.start(now);
+      o.stop(now + dur + 0.02);
+    }
+    shoot()  { this.tone(280, 520, 0.08, 'triangle', 0.065); }
+    bounce() { this.tone(420, 340, 0.045, 'sine', 0.04); }
+    stick()  { this.tone(220, 170, 0.06, 'sine', 0.05); }
+    pop(n)   { const f = 440 + Math.min(n, 6) * 55; this.tone(f, f * 1.35, 0.12, 'triangle', 0.08); }
+    echo()   { this.tone(660, 990, 0.14, 'sine', 0.08); this.tone(880, 1320, 0.14, 'triangle', 0.06, 0.05); }
+    bomb()   { this.tone(180, 55, 0.22, 'sawtooth', 0.09); }
+    slotTick(){ this.tone(540, 580, 0.03, 'sine', 0.035); }
+    slotStop(){ this.tone(620, 880, 0.09, 'triangle', 0.08); }
+    win()    { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, f * 1.03, 0.2, 'triangle', 0.08, i * 0.08)); }
+    lose()   { [350, 294, 220].forEach((f, i) => this.tone(f, f * 0.95, 0.22, 'sine', 0.06, i * 0.1)); }
+  }
+  const sfx = new SoundFX();
+
+  /* ---------------- DOM ---------------- */
+  const el = {
+    canvas: document.getElementById('game-canvas'),
+    toast: document.getElementById('toast-banner'),
+    scoreVal: document.getElementById('score-val'),
+    bestVal: document.getElementById('best-val'),
+    slotGoalVal: document.getElementById('slot-goal-val'),
+    dropCard: document.getElementById('drop-card'),
+    dropLabel: document.getElementById('drop-label'),
+    dropVal: document.getElementById('drop-val'),
+    btnSwap: document.getElementById('btn-swap-ball'),
+    nextDot: document.getElementById('next-ball-dot'),
+    itemAim: document.getElementById('item-aim'),
+    itemUndo: document.getElementById('item-undo'),
+    itemWild: document.getElementById('item-wild'),
+    itemBomb: document.getElementById('item-bomb'),
+    cntAim: document.getElementById('cnt-aim'),
+    cntUndo: document.getElementById('cnt-undo'),
+    cntWild: document.getElementById('cnt-wild'),
+    cntBomb: document.getElementById('cnt-bomb'),
+    btnSound: document.getElementById('btn-sound'),
+    iconSoundOn: document.getElementById('icon-sound-on'),
+    iconSoundOff: document.getElementById('icon-sound-off'),
+    btnHelp: document.getElementById('btn-help'),
+    btnRestart: document.getElementById('btn-restart'),
+    slotModal: document.getElementById('slot-modal'),
+    slotReason: document.getElementById('slot-reason'),
+    slotResultBox: document.getElementById('slot-result-box'),
+    slotResultTitle: document.getElementById('slot-result-title'),
+    slotResultDesc: document.getElementById('slot-result-desc'),
+    btnSlotStop: document.getElementById('btn-slot-stop'),
+    overModal: document.getElementById('over-modal'),
+    overScore: document.getElementById('over-score'),
+    overChain: document.getElementById('over-chain'),
+    overBest: document.getElementById('over-best'),
+    btnOverRestart: document.getElementById('btn-over-restart'),
+    helpModal: document.getElementById('help-modal'),
+    btnHelpClose: document.getElementById('btn-help-close')
+  };
+
+  const ctx = el.canvas.getContext('2d');
+
+  /* ---------------- State ---------------- */
+  let state = {
+    rows: [],         // array of { offset: 0|1, cells: (null | { color, kind })[] }
+    currentBall: { color: 0, kind: 'normal' },
+    nextBall: { color: 1, kind: 'normal' },
+    score: 0,
+    bestScore: 0,
+    bestChain: 1,
+    nextSlotAt: SLOT_SCORE_STEP,
+    shotsLeftToDrop: DROP_EVERY,
+    shieldLeft: 0,
+    aimArmed: false,
+    items: { aim: 1, undo: 1, wild: 0, bomb: 0 },
+    muted: false,
+    isGameOver: false,
+    history: []
+  };
+
+  let aimTime = 0;
+  let lastFrame = performance.now();
+  let projectiles = []; // active flying balls: { x, y, vx, vy, color, kind, isEcho }
+  let particles = [];
+  let floatingTexts = [];
+  let toastTimer = null;
+  let chainDepth = 0;
+  let isResolving = false;
+
+  /* ---------------- Persistence ---------------- */
+  function saveState() {
+    try {
+      const payload = {
+        rows: state.rows,
+        currentBall: state.currentBall,
+        nextBall: state.nextBall,
+        score: state.score,
+        bestScore: state.bestScore,
+        bestChain: state.bestChain,
+        nextSlotAt: state.nextSlotAt,
+        shotsLeftToDrop: state.shotsLeftToDrop,
+        shieldLeft: state.shieldLeft,
+        items: state.items,
+        muted: state.muted,
+        isGameOver: state.isGameOver
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch (_) {}
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const s = JSON.parse(raw);
+      if (!s || !Array.isArray(s.rows)) return false;
+      state.rows = s.rows;
+      state.currentBall = s.currentBall || { color: 0, kind: 'normal' };
+      state.nextBall = s.nextBall || { color: 1, kind: 'normal' };
+      state.score = Number(s.score) || 0;
+      state.bestScore = Number(s.bestScore) || 0;
+      state.bestChain = Number(s.bestChain) || 1;
+      state.nextSlotAt = Number(s.nextSlotAt) || SLOT_SCORE_STEP;
+      state.shotsLeftToDrop = typeof s.shotsLeftToDrop === 'number' ? s.shotsLeftToDrop : DROP_EVERY;
+      state.shieldLeft = Number(s.shieldLeft) || 0;
+      if (s.items) state.items = { ...state.items, ...s.items };
+      state.muted = Boolean(s.muted);
+      state.isGameOver = Boolean(s.isGameOver);
+      state.history = [];
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /* ---------------- Grid Geometry ---------------- */
+  function colsInRow(r) {
+    return state.rows[r] && state.rows[r].offset === 1 ? 6 : 7;
+  }
+
+  function cellPos(r, c) {
+    const offset = state.rows[r] ? state.rows[r].offset : (r % 2);
+    const x = GRID_LEFT + R + c * DIAM + (offset === 1 ? R : 0);
+    const y = TOP_Y + r * ROW_H;
+    return { x, y };
+  }
+
+  function getNeighbors(r, c) {
+    const off = state.rows[r].offset;
+    const dirs = [
+      [r, c - 1],
+      [r, c + 1],
+      [r - 1, c - (off === 0 ? 1 : 0)],
+      [r - 1, c + (off === 0 ? 0 : 1)],
+      [r + 1, c - (off === 0 ? 1 : 0)],
+      [r + 1, c + (off === 0 ? 0 : 1)]
+    ];
+    return dirs.filter(([nr, nc]) =>
+      nr >= 0 && nr < state.rows.length && nc >= 0 && nc < colsInRow(nr)
+    );
+  }
+
+  function makeRow(offset) {
+    const count = offset === 1 ? 6 : 7;
+    const cells = [];
+    for (let c = 0; c < count; c++) {
+      // Gentle clustering so initial board looks natural and matchable
+      let color = Math.floor(Math.random() * COLORS.length);
+      if (c > 0 && Math.random() < 0.35) color = cells[c - 1].color;
+      cells.push({ color, kind: 'normal' });
+    }
+    return { offset, cells };
+  }
+
+  function trimEmptyBottomRows() {
+    while (state.rows.length > 0) {
+      const last = state.rows[state.rows.length - 1];
+      if (last.cells.every(cell => cell === null)) {
+        state.rows.pop();
+      } else {
+        break;
+      }
+    }
+  }
+
+  function countBubbles() {
+    let n = 0;
+    for (const row of state.rows) {
+      for (const cell of row.cells) if (cell) n++;
+    }
+    return n;
+  }
+
+  function randomActiveColor() {
+    const present = new Set();
+    for (const row of state.rows) {
+      for (const cell of row.cells) {
+        if (cell && cell.kind === 'normal') present.add(cell.color);
+      }
+    }
+    if (present.size > 0) {
+      const arr = [...present];
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+    return Math.floor(Math.random() * COLORS.length);
+  }
+
+  /* ---------------- Toast & Floating Text ---------------- */
+  function showToast(text, ms = 1900) {
+    clearTimeout(toastTimer);
+    el.toast.textContent = text;
+    el.toast.hidden = false;
+    toastTimer = setTimeout(() => { el.toast.hidden = true; }, ms);
+  }
+
+  function addFloatingText(x, y, text, color = '#44372E') {
+    floatingTexts.push({ x, y, text, color, life: 1.0 });
+  }
+
+  function spawnBurst(x, y, color, count = 8) {
+    for (let i = 0; i < count; i++) {
+      const a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const sp = 1.4 + Math.random() * 2.6;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 0.8,
+        r: 3 + Math.random() * 3,
+        color,
+        life: 1.0
+      });
+    }
+  }
+
+  /* ---------------- New Game & Undo ---------------- */
+  function startNewGame() {
+    state.rows = [];
+    for (let r = 0; r < 4; r++) {
+      state.rows.push(makeRow(r % 2));
+    }
+    state.currentBall = { color: randomActiveColor(), kind: 'normal' };
+    state.nextBall = { color: randomActiveColor(), kind: 'normal' };
+    state.score = 0;
+    state.nextSlotAt = SLOT_SCORE_STEP;
+    state.shotsLeftToDrop = DROP_EVERY;
+    state.shieldLeft = 0;
+    state.aimArmed = false;
+    state.items = { aim: 1, undo: 1, wild: 0, bomb: 0 };
+    state.isGameOver = false;
+    state.history = [];
+    projectiles = [];
+    isResolving = false;
+    el.overModal.hidden = true;
+    el.slotModal.hidden = true;
+    updateHUD();
+    saveState();
+  }
+
+  function pushUndo() {
+    state.history.push({
+      rows: JSON.parse(JSON.stringify(state.rows)),
+      currentBall: { ...state.currentBall },
+      nextBall: { ...state.nextBall },
+      score: state.score,
+      nextSlotAt: state.nextSlotAt,
+      shotsLeftToDrop: state.shotsLeftToDrop,
+      shieldLeft: state.shieldLeft
+    });
+    if (state.history.length > 6) state.history.shift();
+  }
+
+  function handleUndo() {
+    sfx.unlock();
+    if (isResolving || state.isGameOver || state.items.undo <= 0 || state.history.length === 0) return;
+    const snap = state.history.pop();
+    state.rows = snap.rows;
+    state.currentBall = snap.currentBall;
+    state.nextBall = snap.nextBall;
+    state.score = snap.score;
+    state.nextSlotAt = snap.nextSlotAt;
+    state.shotsLeftToDrop = snap.shotsLeftToDrop;
+    state.shieldLeft = snap.shieldLeft;
+    state.items.undo -= 1;
+    state.aimArmed = false;
+    sfx.bounce();
+    showToast('已撤回上一發');
+    updateHUD();
+    saveState();
+  }
+
+  /* ---------------- Swaying Aim Calculation ---------------- */
+  function getAimAngle() {
+    // Rhythmic sway between -58 deg and +58 deg around straight up (-PI/2)
+    const speed = state.aimArmed ? 0.55 : 2.05;
+    const maxAngle = 1.01;
+    return -Math.PI / 2 + Math.sin(aimTime * speed) * maxAngle;
+  }
+
+  function computeAimRay(angle, maxBounces = 2) {
+    const pts = [{ x: LAUNCH_X, y: LAUNCH_Y }];
+    let x = LAUNCH_X;
+    let y = LAUNCH_Y;
+    let dx = Math.cos(angle);
+    let dy = Math.sin(angle);
+    let bounces = 0;
+
+    for (let step = 0; step < 260; step++) {
+      x += dx * 4;
+      y += dy * 4;
+      if (x <= R + 4) {
+        x = R + 4;
+        dx = Math.abs(dx);
+        pts.push({ x, y });
+        if (++bounces > maxBounces) break;
+      } else if (x >= W - R - 4) {
+        x = W - R - 4;
+        dx = -Math.abs(dx);
+        pts.push({ x, y });
+        if (++bounces > maxBounces) break;
+      }
+      if (y <= TOP_Y) {
+        pts.push({ x, y: TOP_Y });
+        break;
+      }
+      let hit = false;
+      for (let r = 0; r < state.rows.length; r++) {
+        for (let c = 0; c < colsInRow(r); c++) {
+          if (!state.rows[r].cells[c]) continue;
+          const p = cellPos(r, c);
+          if (Math.hypot(x - p.x, y - p.y) <= DIAM - 3) {
+            pts.push({ x, y });
+            hit = true;
+            break;
+          }
+        }
+        if (hit) break;
+      }
+      if (hit) break;
+    }
+    if (pts.length === 1) pts.push({ x, y });
+    return pts;
+  }
+
+  /* ---------------- Shooting & Snapping ---------------- */
+  function fireShot() {
+    sfx.unlock();
+    if (isResolving || state.isGameOver || !el.slotModal.hidden || !el.helpModal.hidden) return;
+
+    pushUndo();
+    const angle = getAimAngle();
+    const speed = 13.5;
+    const ball = { ...state.currentBall };
+    const wasAimArmed = state.aimArmed;
+    state.aimArmed = false;
+
+    // Refill launcher
+    state.currentBall = { ...state.nextBall };
+    state.nextBall = { color: randomActiveColor(), kind: 'normal' };
+
+    chainDepth = 0;
+    isResolving = true;
+    sfx.shoot();
+
+    projectiles.push({
+      x: LAUNCH_X,
+      y: LAUNCH_Y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      color: ball.color,
+      kind: ball.kind,
+      isEcho: false,
+      precision: wasAimArmed
+    });
+
+    updateHUD();
+  }
+
+  function findBestSnapCell(px, py) {
+    // Ensure enough rows exist to snap below the bottom-most row (but never past DANGER_Y unless forced)
+    const maxSafeRow = Math.floor((DANGER_Y - TOP_Y) / ROW_H);
+    const neededRows = Math.min(maxSafeRow + 1, Math.max(state.rows.length + 1, 1));
+    while (state.rows.length < neededRows) {
+      const prevOffset = state.rows.length > 0 ? state.rows[state.rows.length - 1].offset : 1;
+      state.rows.push({ offset: prevOffset === 0 ? 1 : 0, cells: Array(prevOffset === 0 ? 6 : 7).fill(null) });
+    }
+
+    let best = null;
+    let bestDist = Infinity;
+
+    for (let r = 0; r < state.rows.length; r++) {
+      const pY = TOP_Y + r * ROW_H;
+      // Rule: Cannot kill yourself by throwing below DANGER_Y!
+      if (pY >= DANGER_Y - 4) continue;
+
+      for (let c = 0; c < colsInRow(r); c++) {
+        if (state.rows[r].cells[c] !== null) continue;
+        // Must touch ceiling (r === 0) or at least one existing bubble
+        const hasSupport = r === 0 || getNeighbors(r, c).some(([nr, nc]) => state.rows[nr].cells[nc] !== null);
+        if (!hasSupport) continue;
+
+        const p = cellPos(r, c);
+        const d = Math.hypot(px - p.x, py - p.y);
+        if (d < bestDist) {
+          bestDist = d;
+          best = { r, c };
+        }
+      }
+    }
+    return best;
+  }
+
+  /* ---------------- Match-3+, Floating Drop & Echo Ball ---------------- */
+  function resolveSnap(r, c, ball) {
+    state.rows[r].cells[c] = { color: ball.color, kind: ball.kind };
+    const snapPos = cellPos(r, c);
+    sfx.stick();
+
+    let clearedCells = [];
+    let echoSpawnOrigin = null;
+
+    if (ball.kind === 'bomb') {
+      // Bomb clears hit cell + neighbors + 1 random extra direction
+      const bombSet = new Set([`${r},${c}`]);
+      for (const [nr, nc] of getNeighbors(r, c)) {
+        if (state.rows[nr].cells[nc]) bombSet.add(`${nr},${nc}`);
+      }
+      // Random directional blast (2 extra cells in a random direction)
+      const nbrs = getNeighbors(r, c);
+      if (nbrs.length > 0) {
+        const [rr, rc] = nbrs[Math.floor(Math.random() * nbrs.length)];
+        for (const [nr2, nc2] of getNeighbors(rr, rc)) {
+          if (state.rows[nr2].cells[nc2]) bombSet.add(`${nr2},${nc2}`);
+        }
+      }
+      clearedCells = [...bombSet].map(k => k.split(',').map(Number));
+      sfx.bomb();
+      addFloatingText(snapPos.x, snapPos.y, '💣 爆破！', '#E86F51');
+    } else {
+      // Normal or Wildcard match
+      const targetColors = ball.kind === 'wild'
+        ? [0, 1, 2, 3]
+        : [ball.color];
+
+      const bestGroup = new Set();
+      for (const tryColor of targetColors) {
+        const visited = new Set([`${r},${c}`]);
+        const queue = [[r, c]];
+        while (queue.length > 0) {
+          const [cr, cc] = queue.shift();
+          for (const [nr, nc] of getNeighbors(cr, cc)) {
+            const cell = state.rows[nr].cells[nc];
+            if (!cell) continue;
+            if (cell.color === tryColor || cell.kind === 'wild') {
+              const k = `${nr},${nc}`;
+              if (!visited.has(k)) {
+                visited.add(k);
+                queue.push([nr, nc]);
+              }
+            }
+          }
+        }
+        if (visited.size >= 3) {
+          visited.forEach(k => bestGroup.add(k));
+        }
+      }
+
+      if (bestGroup.size >= 3) {
+        clearedCells = [...bestGroup].map(k => k.split(',').map(Number));
+      }
+    }
+
+    if (clearedCells.length > 0) {
+      chainDepth += 1;
+      state.bestChain = Math.max(state.bestChain, chainDepth);
+
+      let sumX = 0;
+      let sumY = 0;
+      for (const [cr, cc] of clearedCells) {
+        const cell = state.rows[cr].cells[cc];
+        if (!cell) continue;
+        const p = cellPos(cr, cc);
+        sumX += p.x;
+        sumY += p.y;
+        spawnBurst(p.x, p.y, COLORS[cell.color] ? COLORS[cell.color].fill : '#F2C94C', 7);
+        state.rows[cr].cells[cc] = null;
+      }
+
+      // Drop disconnected floating bubbles
+      const floating = findFloatingCells();
+      for (const [fr, fc] of floating) {
+        const cell = state.rows[fr].cells[fc];
+        const p = cellPos(fr, fc);
+        spawnBurst(p.x, p.y, COLORS[cell.color] ? COLORS[cell.color].fill : '#AAA', 5);
+        state.rows[fr].cells[fc] = null;
+      }
+
+      const totalPopped = clearedCells.length + floating.length;
+      const pts = totalPopped * 25 * chainDepth + (floating.length * 15);
+      addScore(pts);
+
+      sfx.pop(clearedCells.length + chainDepth);
+      const cx = sumX / clearedCells.length;
+      const cy = sumY / clearedCells.length;
+      addFloatingText(cx, cy, chainDepth > 1 ? `連鎖 ×${chainDepth} +${pts}` : `+${pts}`, '#D9534F');
+
+      // 4+ match triggers Echo Shot!
+      if (clearedCells.length >= 4 && countBubbles() > 0 && chainDepth < 4) {
+        echoSpawnOrigin = { x: cx, y: cy, color: ball.kind === 'wild' ? randomActiveColor() : ball.color };
+      }
+    }
+
+    trimEmptyBottomRows();
+
+    if (echoSpawnOrigin) {
+      sfx.echo();
+      showToast(`✨ ${clearedCells.length} 消！噴出回聲彈！`, 1700);
+      // Shoot upward at a slight angle toward upper bubbles
+      const echoAngle = -Math.PI / 2 + (Math.random() < 0.5 ? -0.45 : 0.45);
+      projectiles.push({
+        x: echoSpawnOrigin.x,
+        y: Math.max(TOP_Y + R, echoSpawnOrigin.y),
+        vx: Math.cos(echoAngle) * 12,
+        vy: Math.sin(echoAngle) * 12,
+        color: echoSpawnOrigin.color,
+        kind: 'normal',
+        isEcho: true
+      });
+      return;
+    }
+
+    // Finish turn (no more echo projectiles)
+    finishTurn();
+  }
+
+  function findFloatingCells() {
+    const connected = new Set();
+    const queue = [];
+    if (state.rows.length > 0) {
+      for (let c = 0; c < colsInRow(0); c++) {
+        if (state.rows[0].cells[c]) {
+          connected.add(`0,${c}`);
+          queue.push([0, c]);
+        }
+      }
+    }
+    while (queue.length > 0) {
+      const [r, c] = queue.shift();
+      for (const [nr, nc] of getNeighbors(r, c)) {
+        if (!state.rows[nr].cells[nc]) continue;
+        const k = `${nr},${nc}`;
+        if (!connected.has(k)) {
+          connected.add(k);
+          queue.push([nr, nc]);
+        }
+      }
+    }
+
+    const floating = [];
+    for (let r = 0; r < state.rows.length; r++) {
+      for (let c = 0; c < colsInRow(r); c++) {
+        if (state.rows[r].cells[c] && !connected.has(`${r},${c}`)) {
+          floating.push([r, c]);
+        }
+      }
+    }
+    return floating;
+  }
+
+  function addScore(pts) {
+    state.score += pts;
+    if (state.score > state.bestScore) state.bestScore = state.score;
+  }
+
+  function finishTurn() {
+    isResolving = false;
+    trimEmptyBottomRows();
+
+    // 1. Check All-Clear -> Trigger Slot Machine!
+    if (countBubbles() === 0) {
+      addScore(300);
+      // Refill 3 fresh rows right behind the slot modal so game continues smoothly
+      for (let r = 0; r < 3; r++) state.rows.push(makeRow(r % 2));
+      state.shotsLeftToDrop = DROP_EVERY;
+      updateHUD();
+      saveState();
+      openSlotMachine('🎉 版面全清！');
+      return;
+    }
+
+    // 2. Check Score Milestone -> Trigger Slot Machine!
+    if (state.score >= state.nextSlotAt) {
+      state.nextSlotAt += SLOT_SCORE_STEP;
+      updateHUD();
+      saveState();
+      openSlotMachine(`⭐ 突破 ${(state.nextSlotAt - SLOT_SCORE_STEP).toLocaleString('en-US')} 分！`);
+      return;
+    }
+
+    // 3. Handle Ceiling Drop / Shield
+    if (state.shieldLeft > 0) {
+      state.shieldLeft -= 1;
+    } else {
+      state.shotsLeftToDrop -= 1;
+      if (state.shotsLeftToDrop <= 0) {
+        state.shotsLeftToDrop = DROP_EVERY;
+        dropNewTopRow();
+      }
+    }
+
+    // 4. Check Danger Line Game Over (only after ceiling drop!)
+    for (let r = 0; r < state.rows.length; r++) {
+      const y = TOP_Y + r * ROW_H;
+      if (y >= DANGER_Y && state.rows[r].cells.some(c => c !== null)) {
+        state.isGameOver = true;
+        sfx.lose();
+        showGameOver();
+        break;
+      }
+    }
+
+    updateHUD();
+    saveState();
+  }
+
+  function dropNewTopRow() {
+    const firstOffset = state.rows.length > 0 ? state.rows[0].offset : 0;
+    const newOffset = firstOffset === 0 ? 1 : 0;
+    state.rows.unshift(makeRow(newOffset));
+    trimEmptyBottomRows();
+    showToast('上方降下 1 排新泡泡！', 1400);
+  }
+
+  /* ---------------- 3-Reel Progressive Slot Machine ---------------- */
+  const REEL_SPEEDS = [460, 240, 115]; // 1: Slow, 2: Medium, 3: Human-Limit Fast!
+  let slotState = {
+    active: false,
+    currentReel: 0,
+    indices: [0, 1, 2],
+    timers: [null, null, null]
+  };
+
+  function openSlotMachine(reasonText) {
+    slotState.active = true;
+    slotState.currentReel = 0;
+    slotState.indices = [0, 2, 4];
+    el.slotReason.textContent = reasonText;
+    el.slotResultBox.hidden = true;
+    el.btnSlotStop.textContent = '停下第 1 軸！（慢）';
+
+    for (let i = 0; i < 3; i++) {
+      const box = document.getElementById(`reel-${i}`);
+      box.classList.remove('is-locked');
+      box.classList.toggle('is-spinning', i === 0);
+      renderReelSymbol(i);
+      startReelSpin(i);
+    }
+
+    el.slotModal.hidden = false;
+  }
+
+  function renderReelSymbol(reelIdx) {
+    const sym = SLOT_SYMBOLS[slotState.indices[reelIdx]];
+    document.getElementById(`reel-ico-${reelIdx}`).textContent = sym.ico;
+    document.getElementById(`reel-name-${reelIdx}`).textContent = sym.name;
+  }
+
+  function startReelSpin(reelIdx) {
+    clearInterval(slotState.timers[reelIdx]);
+    slotState.timers[reelIdx] = setInterval(() => {
+      slotState.indices[reelIdx] = (slotState.indices[reelIdx] + 1) % SLOT_SYMBOLS.length;
+      renderReelSymbol(reelIdx);
+      if (reelIdx === slotState.currentReel) sfx.slotTick();
+    }, REEL_SPEEDS[reelIdx]);
+  }
+
+  function handleSlotStop() {
+    sfx.unlock();
+    if (!slotState.active) return;
+
+    // If all 3 already stopped, close modal
+    if (slotState.currentReel >= 3) {
+      el.slotModal.hidden = true;
+      slotState.active = false;
+      updateHUD();
+      saveState();
+      return;
+    }
+
+    const r = slotState.currentReel;
+    clearInterval(slotState.timers[r]);
+    sfx.slotStop();
+
+    const box = document.getElementById(`reel-${r}`);
+    box.classList.remove('is-spinning');
+    box.classList.add('is-locked');
+
+    slotState.currentReel += 1;
+    if (slotState.currentReel < 3) {
+      const next = slotState.currentReel;
+      document.getElementById(`reel-${next}`).classList.add('is-spinning');
+      const labels = ['停下第 1 軸！（慢）', '停下第 2 軸！（中）', '停下第 3 軸！（極限）'];
+      el.btnSlotStop.textContent = labels[next];
+    } else {
+      evaluateSlotPayout();
+    }
+  }
+
+  function grantReward(symId, isMega) {
+    const mult = isMega ? 3 : 1;
+    if (symId === 'aim') state.items.aim += mult;
+    else if (symId === 'undo') state.items.undo += mult;
+    else if (symId === 'wild') state.items.wild += mult;
+    else if (symId === 'bomb') state.items.bomb += mult;
+    else if (symId === 'shield') state.shieldLeft += isMega ? 8 : 3;
+    else if (symId === 'score') {
+      if (isMega) {
+        state.items.aim += 1;
+        state.items.undo += 1;
+        state.items.wild += 1;
+        state.items.bomb += 1;
+        addScore(600);
+      } else {
+        addScore(180);
+      }
+    }
+  }
+
+  function evaluateSlotPayout() {
+    const s0 = SLOT_SYMBOLS[slotState.indices[0]];
+    const s1 = SLOT_SYMBOLS[slotState.indices[1]];
+    const s2 = SLOT_SYMBOLS[slotState.indices[2]];
+
+    el.slotResultBox.hidden = false;
+    el.btnSlotStop.textContent = '收下獎勵繼續玩！';
+
+    if (s0.id === s1.id && s1.id === s2.id) {
+      // 3-of-a-kind!
+      grantReward(s0.id, true);
+      sfx.win();
+      el.slotResultTitle.textContent = `🎊 三個「${s0.name}」連線！`;
+      el.slotResultDesc.textContent = s0.megaDesc;
+    } else if (s0.id === s1.id || s0.id === s2.id || s1.id === s2.id) {
+      // 2-of-a-kind!
+      const match = s0.id === s1.id || s0.id === s2.id ? s0 : s1;
+      grantReward(match.id, false);
+      sfx.win();
+      el.slotResultTitle.textContent = `✨ 兩個「${match.name}」中獎！`;
+      el.slotResultDesc.textContent = `獲得：${match.desc}`;
+    } else {
+      // All different -> small consolation score
+      addScore(120);
+      sfx.pop(2);
+      el.slotResultTitle.textContent = '差一點點！三個不同';
+      el.slotResultDesc.textContent = '安慰獎 +120 分（累積達標可再抽老虎機）';
+    }
+    updateHUD();
+    saveState();
+  }
+
+  /* ---------------- Game Over ---------------- */
+  function showGameOver() {
+    el.overScore.textContent = state.score.toLocaleString('en-US');
+    el.overChain.textContent = `×${state.bestChain}`;
+    el.overBest.textContent = state.bestScore.toLocaleString('en-US');
+    el.overModal.hidden = false;
+  }
+
+  /* ---------------- HUD & Items ---------------- */
+  function updateHUD() {
+    el.scoreVal.textContent = state.score.toLocaleString('en-US');
+    el.bestVal.textContent = state.bestScore.toLocaleString('en-US');
+    const remainScore = Math.max(0, state.nextSlotAt - state.score);
+    el.slotGoalVal.textContent = remainScore.toLocaleString('en-US');
+
+    if (state.shieldLeft > 0) {
+      el.dropCard.classList.add('is-shield');
+      el.dropCard.classList.remove('is-urgent');
+      el.dropLabel.textContent = '護盾保護';
+      el.dropVal.textContent = `${state.shieldLeft} 發`;
+    } else {
+      el.dropCard.classList.remove('is-shield');
+      el.dropCard.classList.toggle('is-urgent', state.shotsLeftToDrop <= 2);
+      el.dropLabel.textContent = '降排倒數';
+      el.dropVal.textContent = `${state.shotsLeftToDrop} 發`;
+    }
+
+    // Next ball preview dot
+    if (state.nextBall.kind === 'wild') {
+      el.nextDot.style.background = 'conic-gradient(#F07157, #F2C94C, #5CC49A, #55A8E0, #F07157)';
+    } else if (state.nextBall.kind === 'bomb') {
+      el.nextDot.style.background = '#44372E';
+    } else {
+      el.nextDot.style.background = COLORS[state.nextBall.color].fill;
+    }
+
+    el.cntAim.textContent = String(state.items.aim);
+    el.cntUndo.textContent = String(state.items.undo);
+    el.cntWild.textContent = String(state.items.wild);
+    el.cntBomb.textContent = String(state.items.bomb);
+
+    el.itemAim.disabled = state.items.aim <= 0 || state.aimArmed || state.isGameOver;
+    el.itemAim.classList.toggle('is-armed', state.aimArmed);
+    el.itemUndo.disabled = state.items.undo <= 0 || state.history.length === 0 || state.isGameOver;
+    el.itemWild.disabled = state.items.wild <= 0 || state.currentBall.kind === 'wild' || state.isGameOver;
+    el.itemBomb.disabled = state.items.bomb <= 0 || state.currentBall.kind === 'bomb' || state.isGameOver;
+
+    sfx.muted = state.muted;
+    el.iconSoundOn.hidden = state.muted;
+    el.iconSoundOff.hidden = !state.muted;
+  }
+
+  /* ---------------- Canvas Drawing ---------------- */
+  function drawBubble(x, y, colorIdx, kind = 'normal', radius = R) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, radius - 1, 0, Math.PI * 2);
+
+    if (kind === 'wild') {
+      const grad = ctx.createLinearGradient(x - radius, y - radius, x + radius, y + radius);
+      grad.addColorStop(0, '#F07157');
+      grad.addColorStop(0.35, '#F2C94C');
+      grad.addColorStop(0.7, '#5CC49A');
+      grad.addColorStop(1, '#55A8E0');
+      ctx.fillStyle = grad;
+    } else if (kind === 'bomb') {
+      ctx.fillStyle = '#4A3D34';
+    } else {
+      const col = COLORS[colorIdx] || COLORS[0];
+      ctx.fillStyle = col.fill;
+    }
+    ctx.fill();
+
+    // Glossy highlight
+    ctx.beginPath();
+    ctx.ellipse(x - radius * 0.32, y - radius * 0.34, radius * 0.28, radius * 0.16, -0.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+    ctx.fill();
+
+    // Ink border
+    ctx.beginPath();
+    ctx.arc(x, y, radius - 1, 0, Math.PI * 2);
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = '#44372E';
+    ctx.stroke();
+
+    // Cute minimalist face or bomb icon
+    if (kind === 'bomb') {
+      ctx.fillStyle = '#FFFDF8';
+      ctx.font = `bold ${Math.round(radius * 0.9)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('💣', x, y + 1);
+    } else if (kind === 'wild') {
+      ctx.fillStyle = '#FFFDF8';
+      ctx.font = `bold ${Math.round(radius * 0.85)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★', x, y + 1);
+    } else {
+      ctx.fillStyle = '#44372E';
+      ctx.beginPath();
+      ctx.arc(x - radius * 0.24, y - radius * 0.04, 2.1, 0, Math.PI * 2);
+      ctx.arc(x + radius * 0.24, y - radius * 0.04, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(x, y + radius * 0.08, 3.2, 0.15, Math.PI - 0.15);
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#44372E';
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function stepPhysics(dt) {
+    // Update projectiles
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const p = projectiles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+
+      if (p.x <= R + 4) {
+        p.x = R + 4;
+        p.vx = Math.abs(p.vx);
+        sfx.bounce();
+      } else if (p.x >= W - R - 4) {
+        p.x = W - R - 4;
+        p.vx = -Math.abs(p.vx);
+        sfx.bounce();
+      }
+
+      let collided = p.y <= TOP_Y;
+      if (!collided) {
+        outer: for (let r = 0; r < state.rows.length; r++) {
+          for (let c = 0; c < colsInRow(r); c++) {
+            if (!state.rows[r].cells[c]) continue;
+            const pos = cellPos(r, c);
+            if (Math.hypot(p.x - pos.x, p.y - pos.y) <= DIAM - 4) {
+              collided = true;
+              break outer;
+            }
+          }
+        }
+      }
+
+      if (collided) {
+        projectiles.splice(i, 1);
+        const snap = findBestSnapCell(p.x, p.y);
+        if (snap) {
+          resolveSnap(snap.r, snap.c, { color: p.color, kind: p.kind });
+        } else {
+          // Safely absorbed if no slot above danger line (cannot kill yourself!)
+          showToast('無安全落點，已安全回收！');
+          finishTurn();
+        }
+      }
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx;
+      pt.y += pt.vy;
+      pt.vy += 0.12;
+      pt.life -= dt * 2.2;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+
+    // Update floating texts
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 0.7;
+      ft.life -= dt * 1.15;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+  }
+
+  function renderFrame(now) {
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+
+    if (!isResolving && !state.isGameOver && el.slotModal.hidden && el.helpModal.hidden) {
+      aimTime += dt;
+    }
+
+    stepPhysics(dt);
+
+    // Clear background
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#F7F0E0';
+    ctx.fillRect(0, 0, W, H);
+
+    // Danger line
+    ctx.save();
+    ctx.setLineDash([7, 6]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(217, 83, 79, 0.68)';
+    ctx.beginPath();
+    ctx.moveTo(12, DANGER_Y);
+    ctx.lineTo(W - 12, DANGER_Y);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(217, 83, 79, 0.78)';
+    ctx.font = 'bold 11px "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('警戒線', 14, DANGER_Y - 7);
+    ctx.restore();
+
+    // Draw grid bubbles
+    for (let r = 0; r < state.rows.length; r++) {
+      for (let c = 0; c < colsInRow(r); c++) {
+        const cell = state.rows[r].cells[c];
+        if (!cell) continue;
+        const p = cellPos(r, c);
+        drawBubble(p.x, p.y, cell.color, cell.kind, R);
+      }
+    }
+
+    // Draw swaying aim ray when ready
+    if (!isResolving && !state.isGameOver) {
+      const angle = getAimAngle();
+      const ray = computeAimRay(angle, state.aimArmed ? 2 : 1);
+      ctx.save();
+      ctx.setLineDash(state.aimArmed ? [6, 4] : [5, 7]);
+      ctx.lineWidth = state.aimArmed ? 3 : 2.2;
+      ctx.strokeStyle = state.aimArmed ? '#2D8CA3' : 'rgba(68, 55, 46, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(ray[0].x, ray[0].y);
+      for (let i = 1; i < ray.length; i++) ctx.lineTo(ray[i].x, ray[i].y);
+      ctx.stroke();
+
+      const tip = ray[ray.length - 1];
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, state.aimArmed ? 6 : 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = state.aimArmed ? '#2D8CA3' : '#E86F51';
+      ctx.fill();
+      ctx.restore();
+
+      // Launcher bubble
+      drawBubble(LAUNCH_X, LAUNCH_Y, state.currentBall.color, state.currentBall.kind, R);
+    }
+
+    // Flying projectiles
+    for (const p of projectiles) {
+      drawBubble(p.x, p.y, p.color, p.kind, p.isEcho ? R * 0.78 : R);
+    }
+
+    // Particles
+    for (const pt of particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pt.life);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Floating texts
+    for (const ft of floatingTexts) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ft.life);
+      ctx.font = '900 15px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#FFFDF8';
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+
+    requestAnimationFrame(renderFrame);
+  }
+
+  /* ---------------- Event Bindings ---------------- */
+  function bindEvents() {
+    el.canvas.addEventListener('click', fireShot);
+
+    el.btnSwap.addEventListener('click', () => {
+      sfx.unlock();
+      if (isResolving || state.isGameOver) return;
+      const tmp = { ...state.currentBall };
+      state.currentBall = { ...state.nextBall };
+      state.nextBall = tmp;
+      sfx.bounce();
+      updateHUD();
+      saveState();
+    });
+
+    el.itemAim.addEventListener('click', () => {
+      sfx.unlock();
+      if (isResolving || state.isGameOver || state.items.aim <= 0 || state.aimArmed) return;
+      state.items.aim -= 1;
+      state.aimArmed = true;
+      sfx.echo();
+      showToast('🎯 已啟動穩準瞄準器！');
+      updateHUD();
+      saveState();
+    });
+
+    el.itemUndo.addEventListener('click', handleUndo);
+
+    el.itemWild.addEventListener('click', () => {
+      sfx.unlock();
+      if (isResolving || state.isGameOver || state.items.wild <= 0 || state.currentBall.kind === 'wild') return;
+      state.items.wild -= 1;
+      state.currentBall.kind = 'wild';
+      sfx.echo();
+      showToast('🌈 已裝填萬能百搭球！');
+      updateHUD();
+      saveState();
+    });
+
+    el.itemBomb.addEventListener('click', () => {
+      sfx.unlock();
+      if (isResolving || state.isGameOver || state.items.bomb <= 0 || state.currentBall.kind === 'bomb') return;
+      state.items.bomb -= 1;
+      state.currentBall.kind = 'bomb';
+      sfx.echo();
+      showToast('💣 已裝填爆破球！');
+      updateHUD();
+      saveState();
+    });
+
+    el.btnSlotStop.addEventListener('click', handleSlotStop);
+
+    el.btnSound.addEventListener('click', () => {
+      state.muted = !state.muted;
+      if (!state.muted) sfx.unlock();
+      updateHUD();
+      saveState();
+    });
+
+    el.btnHelp.addEventListener('click', () => {
+      sfx.unlock();
+      el.helpModal.hidden = false;
+    });
+    el.btnHelpClose.addEventListener('click', () => {
+      el.helpModal.hidden = true;
+    });
+
+    el.btnRestart.addEventListener('click', () => {
+      sfx.unlock();
+      startNewGame();
+    });
+    el.btnOverRestart.addEventListener('click', () => {
+      sfx.unlock();
+      startNewGame();
+    });
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('../sw.js').catch(() => {});
+      });
+    }
+  }
+
+  /* ---------------- Init ---------------- */
+  function init() {
+    bindEvents();
+    const loaded = loadState();
+    if (!loaded || state.rows.length === 0) {
+      startNewGame();
+    } else {
+      updateHUD();
+      if (state.isGameOver) showGameOver();
+    }
+    requestAnimationFrame(renderFrame);
+  }
+
+  init();
+})();

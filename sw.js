@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pocket-gamebox-pwa-v7';
+const CACHE_NAME = 'pocket-gamebox-pwa-v8';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,11 @@ const STATIC_ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
+  './echo-pop/',
+  './echo-pop/index.html',
+  './echo-pop/styles.css',
+  './echo-pop/game.js',
+  './echo-pop/icon-192.png',
   './tuan-tactics/',
   './tuan-tactics/index.html',
   './tuan-tactics/styles.css',

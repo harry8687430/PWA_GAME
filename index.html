@@ -28,7 +28,25 @@
     </header>
 
     <section class="game-list" aria-label="遊戲列表">
-      <!-- Game 1: 糰糰元素戰 -->
+      <!-- Game 1: 搖擺回聲彈 -->
+      <a class="game-card card-echo" href="./echo-pop/">
+        <div class="card-thumb">
+          <img src="./echo-pop/icon-192.png" alt="搖擺回聲彈圖示" />
+        </div>
+        <div class="card-body">
+          <div class="card-top">
+            <h2>搖擺回聲彈</h2>
+            <span class="tag-new">NEW</span>
+          </div>
+          <p class="card-desc">準心規律搖晃、輕點發射！4 消噴回聲彈連鎖，全清或達標分抽三軸老虎機。</p>
+          <div class="card-meta">
+            <span id="meta-echo" class="meta-pill">無盡策略・隨時暫停</span>
+            <span class="play-arrow">開始 →</span>
+          </div>
+        </div>
+      </a>
+
+      <!-- Game 2: 糰糰元素戰 -->
       <a class="game-card card-tuan" href="./tuan-tactics/">
         <div class="card-thumb">
           <img src="./tuan-tactics/icon-192.png" alt="糰糰元素戰圖示" />
@@ -36,7 +54,7 @@
         <div class="card-body">
           <div class="card-top">
             <h2>糰糰元素戰</h2>
-            <span class="tag-new">NEW</span>
+            <span class="tag-classic">元素戰棋</span>
           </div>
           <p class="card-desc">焰刺蝟、露蠑螈、霜海豹的輕量元素戰棋！5 關章節、三種元素反應、免費重置本回合。</p>
           <div class="card-meta">
@@ -46,7 +64,7 @@
         </div>
       </a>
 
-      <!-- Game 2: 數曜 -->
+      <!-- Game 3: 數曜 -->
       <a class="game-card card-suyao" href="./suyao/">
         <div class="card-thumb">
           <img src="./icons/icon-192.png" alt="數曜圖示" />
@@ -73,6 +91,17 @@
   <script>
     (() => {
       // Show live saved progress from localStorage
+      try {
+        const echoRaw = localStorage.getItem('echo_pop_pwa_v1');
+        if (echoRaw) {
+          const e = JSON.parse(echoRaw);
+          const best = Number(e.bestScore) || 0;
+          const chain = Number(e.bestChain) || 1;
+          const el = document.getElementById('meta-echo');
+          if (best > 0) el.textContent = `最高 ${best.toLocaleString('en-US')} 分・最大 ${chain} 連鎖`;
+        }
+      } catch (_) {}
+
       try {
         const tuanRaw = localStorage.getItem('tuan_tactics_state_v1');
         if (tuanRaw) {
