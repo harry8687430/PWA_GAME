@@ -1052,7 +1052,7 @@
     // Draw swaying aim ray when ready
     if (!isResolving && !state.isGameOver) {
       const angle = getAimAngle();
-      const ray = computeAimRay(angle, state.aimArmed ? 2 : 1);
+      const ray = state.aimArmed ? computeAimRay(angle, 2, 260) : computeAimRay(angle, 0, 26);
       ctx.save();
       ctx.setLineDash(state.aimArmed ? [6, 4] : [5, 7]);
       ctx.lineWidth = state.aimArmed ? 3 : 2.2;
