@@ -9,18 +9,18 @@
   'use strict';
 
   const W = 380;
-  const H = 476;
-  const R = 22;
+  const H = 500;
+  const R = 16;
   const DIAM = R * 2;
-  const ROW_H = 39;
-  const TOP_Y = 28;
-  const GRID_LEFT = (W - 7 * DIAM) / 2; // 36px
-  const DANGER_Y = 396;
+  const ROW_H = 28;
+  const TOP_Y = 24;
+  const GRID_LEFT = (W - 10 * DIAM) / 2; // 30px
+  const DANGER_Y = 418;
   const LAUNCH_X = W / 2;
-  const LAUNCH_Y = 442;
+  const LAUNCH_Y = 466;
   const DROP_EVERY = 5;
   const SLOT_SCORE_STEP = 1200;
-  const STORAGE_KEY = 'echo_pop_pwa_v1';
+  const STORAGE_KEY = 'echo_pop_pwa_v2';
 
   const COLORS = [
     { id: 0, fill: '#F07157', light: '#FAC0B3', name: '紅' },
@@ -200,7 +200,7 @@
 
   /* ---------------- Grid Geometry ---------------- */
   function colsInRow(r) {
-    return state.rows[r] && state.rows[r].offset === 1 ? 6 : 7;
+    return state.rows[r] && state.rows[r].offset === 1 ? 9 : 10;
   }
 
   function cellPos(r, c) {
@@ -226,12 +226,12 @@
   }
 
   function makeRow(offset) {
-    const count = offset === 1 ? 6 : 7;
+    const count = offset === 1 ? 9 : 10;
     const cells = [];
     for (let c = 0; c < count; c++) {
-      // Gentle clustering so initial board looks natural and matchable
+      // Minimal clustering so 4-matches require intentional aiming/setup
       let color = Math.floor(Math.random() * COLORS.length);
-      if (c > 0 && Math.random() < 0.35) color = cells[c - 1].color;
+      if (c > 0 && Math.random() < 0.12) color = cells[c - 1].color;
       cells.push({ color, kind: 'normal' });
     }
     return { offset, cells };
@@ -300,7 +300,7 @@
   /* ---------------- New Game & Undo ---------------- */
   function startNewGame() {
     state.rows = [];
-    for (let r = 0; r < 4; r++) {
+    for (let r = 0; r < 5; r++) {
       state.rows.push(makeRow(r % 2));
     }
     state.currentBall = { color: randomActiveColor(), kind: 'normal' };
@@ -445,7 +445,7 @@
     const neededRows = Math.min(maxSafeRow + 1, Math.max(state.rows.length + 1, 1));
     while (state.rows.length < neededRows) {
       const prevOffset = state.rows.length > 0 ? state.rows[state.rows.length - 1].offset : 1;
-      state.rows.push({ offset: prevOffset === 0 ? 1 : 0, cells: Array(prevOffset === 0 ? 6 : 7).fill(null) });
+      state.rows.push({ offset: prevOffset === 0 ? 1 : 0, cells: Array(prevOffset === 0 ? 9 : 10).fill(null) });
     }
 
     let best = null;
@@ -567,9 +567,14 @@
       const cy = sumY / clearedCells.length;
       addFloatingText(cx, cy, chainDepth > 1 ? `連鎖 ×${chainDepth} +${pts}` : `+${pts}`, '#D9534F');
 
-      // 4+ match triggers Echo Shot!
+      // 4+ match triggers Echo Shot! (5+ spawns 2 Echo Balls)
       if (clearedCells.length >= 4 && countBubbles() > 0 && chainDepth < 4) {
-        echoSpawnOrigin = { x: cx, y: cy, color: ball.kind === 'wild' ? randomActiveColor() : ball.color };
+        echoSpawnOrigin = {
+          x: cx,
+          y: cy,
+          color: ball.kind === 'wild' ? randomActiveColor() : ball.color,
+          count: clearedCells.length >= 5 ? 2 : 1
+        };
       }
     }
 
@@ -577,23 +582,30 @@
 
     if (echoSpawnOrigin) {
       sfx.echo();
-      showToast(`✨ ${clearedCells.length} 消！噴出回聲彈！`, 1700);
-      // Shoot upward at a slight angle toward upper bubbles
-      const echoAngle = -Math.PI / 2 + (Math.random() < 0.5 ? -0.45 : 0.45);
-      projectiles.push({
-        x: echoSpawnOrigin.x,
-        y: Math.max(TOP_Y + R, echoSpawnOrigin.y),
-        vx: Math.cos(echoAngle) * 12,
-        vy: Math.sin(echoAngle) * 12,
-        color: echoSpawnOrigin.color,
-        kind: 'normal',
-        isEcho: true
-      });
+      showToast(`✨ ${clearedCells.length} 消！噴出 ${echoSpawnOrigin.count} 顆回聲彈！`, 1900);
+      addFloatingText(echoSpawnOrigin.x, echoSpawnOrigin.y - 14, '✨ 回聲彈發動！', '#D98A1A');
+      spawnBurst(echoSpawnOrigin.x, echoSpawnOrigin.y, '#F5C75D', 12);
+      const angles = echoSpawnOrigin.count === 2
+        ? [-Math.PI / 2 - 0.52, -Math.PI / 2 + 0.52]
+        : [-Math.PI / 2 + (Math.random() < 0.5 ? -0.45 : 0.45)];
+      for (const echoAngle of angles) {
+        projectiles.push({
+          x: echoSpawnOrigin.x,
+          y: Math.max(TOP_Y + R, echoSpawnOrigin.y),
+          vx: Math.cos(echoAngle) * 8.8,
+          vy: Math.sin(echoAngle) * 8.8,
+          color: echoSpawnOrigin.color,
+          kind: 'normal',
+          isEcho: true
+        });
+      }
       return;
     }
 
     // Finish turn (no more echo projectiles)
-    finishTurn();
+    if (projectiles.length === 0) {
+      finishTurn();
+    }
   }
 
   function findFloatingCells() {
@@ -1075,7 +1087,18 @@
 
     // Flying projectiles
     for (const p of projectiles) {
-      drawBubble(p.x, p.y, p.color, p.kind, p.isEcho ? R * 0.78 : R);
+      if (p.isEcho) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, R * 1.18, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(245, 199, 93, 0.42)';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#E09A1A';
+        ctx.stroke();
+        ctx.restore();
+      }
+      drawBubble(p.x, p.y, p.color, p.kind, p.isEcho ? R * 0.84 : R);
     }
 
     // Particles
