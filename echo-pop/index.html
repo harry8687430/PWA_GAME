@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>搖擺回聲彈 — 離線 PWA 手遊</title>
   <meta name="description" content="準心規律搖晃、輕點發射！彈壁反彈、切根雪崩、連擊加乘與絕境救場，版面全清或達標分數抽三軸進階老虎機。" />
-  <meta name="theme-color" content="#FCF7EC" />
+  <meta name="theme-color" content="#0B1026" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="../manifest.json" />
@@ -28,7 +28,7 @@
         </a>
         <div class="title-block">
           <h1>搖擺回聲彈</h1>
-          <span class="sub-tag">不丟就不會降・彈壁＆連擊加分</span>
+          <span class="sub-tag">深空軌道・彈壁連擊・黑洞吞噬</span>
         </div>
       </div>
 
@@ -56,7 +56,7 @@
     </header>
 
     <!-- HUD: Score, Best, Slot Threshold, Drop Countdown -->
-    <section class="hud-row" aria-label="分數與降排進度">
+    <section class="hud-row" aria-label="分數與下沉進度">
       <div class="hud-card">
         <span class="hud-label">分數</span>
         <strong id="score-val" class="hud-val">0</strong>
@@ -66,47 +66,77 @@
         <strong id="best-val" class="hud-val">0</strong>
       </div>
       <div class="hud-card hud-slot">
-        <span class="hud-label">距老虎機</span>
+        <span class="hud-label">距補給艙</span>
         <strong id="slot-goal-val" class="hud-val">2,000</strong>
       </div>
       <div class="hud-card hud-drop" id="drop-card">
-        <span class="hud-label" id="drop-label">降排倒數</span>
+        <span class="hud-label" id="drop-label">軌道下沉</span>
         <strong id="drop-val" class="hud-val">5 發</strong>
       </div>
     </section>
 
     <!-- Canvas Playfield -->
     <main class="stage-wrap">
-      <canvas id="game-canvas" width="380" height="500" aria-label="搖擺回聲彈遊戲畫布"></canvas>
+      <canvas id="game-canvas" width="380" height="500" aria-label="搖擺回聲彈深空畫布"></canvas>
+      <div id="streak-pill" class="streak-pill" hidden>連擊 0/8</div>
       <div id="toast-banner" class="toast-banner" hidden>彈壁神射！</div>
     </main>
 
     <!-- Bottom Controls: Swap + Active Boosters -->
     <footer class="dock-row" aria-label="手牌與道具列">
-      <button id="btn-swap-ball" class="swap-btn" type="button" title="互換手上與下一顆球">
+      <button id="btn-swap-ball" class="swap-btn" type="button" title="互換手上與下一顆星球">
         <span class="swap-label">換球</span>
         <span id="next-ball-dot" class="next-ball-dot"></span>
       </button>
 
       <div class="booster-strip">
-        <button id="item-aim" class="item-btn" type="button" title="瞄準器：暫停晃動並顯示精準反彈線">
-          <span class="item-ico">🎯</span>
-          <span class="item-txt">穩準</span>
+        <button id="item-aim" class="item-btn" type="button" title="雷射鎖定：減緩晃動並顯示精準反彈線">
+          <span class="item-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round">
+              <circle cx="12" cy="12" r="7" />
+              <circle cx="12" cy="12" r="2" fill="#38BDF8" />
+              <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+            </svg>
+          </span>
+          <span class="item-txt">鎖定</span>
           <span id="cnt-aim" class="item-cnt">1</span>
         </button>
-        <button id="item-undo" class="item-btn" type="button" title="取消上一發">
-          <span class="item-ico">↩️</span>
-          <span class="item-txt">撤回</span>
+        <button id="item-undo" class="item-btn" type="button" title="時空回溯：取消上一發">
+          <span class="item-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#A78BFA" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 10h10a6 6 0 1 1 0 12H9" />
+              <path d="m7 6-4 4 4 4" />
+            </svg>
+          </span>
+          <span class="item-txt">回溯</span>
           <span id="cnt-undo" class="item-cnt">1</span>
         </button>
-        <button id="item-wild" class="item-btn" type="button" title="萬能百搭球：黏到任何顏色都能一起消">
-          <span class="item-ico">🌈</span>
-          <span class="item-txt">百搭</span>
+        <button id="item-wild" class="item-btn" type="button" title="超新星：黏到任何顏色都能一起消">
+          <span class="item-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke-width="1.8" stroke-linecap="round">
+              <defs>
+                <linearGradient id="novaGrad" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#FF5E4D" />
+                  <stop offset="35%" stop-color="#FFD147" />
+                  <stop offset="70%" stop-color="#38E5A2" />
+                  <stop offset="100%" stop-color="#47B5FF" />
+                </linearGradient>
+              </defs>
+              <circle cx="12" cy="12" r="5" fill="url(#novaGrad)" />
+              <path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M19.1 4.9l-2.8 2.8M7.7 16.3l-2.8 2.8" stroke="url(#novaGrad)" />
+            </svg>
+          </span>
+          <span class="item-txt">超新星</span>
           <span id="cnt-wild" class="item-cnt">0</span>
         </button>
-        <button id="item-bomb" class="item-btn" type="button" title="爆破球：命中炸開周圍隨機範圍">
-          <span class="item-ico">💣</span>
-          <span class="item-txt">爆破</span>
+        <button id="item-bomb" class="item-btn" type="button" title="熔岩隕石：命中炸開周圍天體">
+          <span class="item-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+              <polygon points="12,3 19,6 21,13 16,20 8,21 3,15 5,7" fill="#5A392E" stroke="#FF7A45" stroke-width="1.8" stroke-linejoin="round" />
+              <path d="M8 9l4 3-1 5M12 12l5-2" stroke="#FFB347" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+          </span>
+          <span class="item-txt">隕石</span>
           <span id="cnt-bomb" class="item-cnt">0</span>
         </button>
       </div>
@@ -116,8 +146,8 @@
   <!-- 3-Reel Progressive Slot Machine Modal -->
   <div id="slot-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="slot-title" hidden>
     <div class="modal-card slot-card">
-      <div id="slot-reason" class="slot-badge">版面全清！</div>
-      <h2 id="slot-title">幸運三軸老虎機</h2>
+      <div id="slot-reason" class="slot-badge">星域全清！</div>
+      <h2 id="slot-title">星際補給艙</h2>
       <p id="slot-subtitle" class="slot-sub">第 1、2 軸同步慢速 → 第 3 軸極限反應！</p>
 
       <div class="reels-row">
@@ -146,7 +176,7 @@
 
       <div id="slot-result-box" class="slot-result" hidden>
         <strong id="slot-result-title">兩個相同！</strong>
-        <span id="slot-result-desc">獲得 瞄準器 +1</span>
+        <span id="slot-result-desc">獲得 雷射鎖定 +1</span>
       </div>
 
       <button id="btn-slot-stop" class="slot-stop-btn" type="button">停下第 1 軸！</button>
@@ -156,29 +186,29 @@
   <!-- Game Over Modal -->
   <div id="over-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="over-title" hidden>
     <div class="modal-card">
-      <div class="slot-badge">本局結束</div>
-      <h2 id="over-title">泡泡碰到警戒線了</h2>
-      <p class="slot-sub">隨時都可以再來一局，試著用彈壁反彈與切根雪崩衝高分吧！</p>
+      <div class="slot-badge">航線中斷</div>
+      <h2 id="over-title">天體突破重力防線了</h2>
+      <p class="slot-sub">隨時都能重新啟航，多利用彈壁反彈、切根雪崩與黑洞重力清場吧！</p>
       <div class="over-stats">
         <div class="over-stat"><span>本局分數</span><strong id="over-score">0</strong></div>
         <div class="over-stat"><span>最高連擊</span><strong id="over-chain">0</strong></div>
         <div class="over-stat"><span>最高紀錄</span><strong id="over-best">0</strong></div>
       </div>
-      <button id="btn-over-restart" class="slot-stop-btn" type="button">再玩一局</button>
+      <button id="btn-over-restart" class="slot-stop-btn" type="button">再次啟航</button>
     </div>
   </div>
 
   <!-- Help Modal -->
   <div id="help-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
     <div class="modal-card help-card">
-      <h2 id="help-title">搖擺回聲彈・怎麼玩</h2>
+      <h2 id="help-title">搖擺回聲彈・深空指南</h2>
       <ul class="help-list">
-        <li><strong>輕點畫布就發射</strong>：準心會規律左右晃動，看準角度直接點一下射出（不點就永遠不會下降）。</li>
-        <li><strong>技巧加分機制</strong>：<strong>彈壁反彈</strong>得分 ×1.5；<strong>切根雪崩</strong>（浮空掉落 ≥ 3 顆）額外加分且本發不扣降排；<strong>連續命中</strong>最高 ×2.0 倍率，每 4 連擊隨機送「穩準」或「撤回」+1；<strong>絕境救場</strong>壓線退回安全區觸發緊急凍結 2 發！</li>
-        <li><strong>每 5 發降 1 排</strong>：盤面採用 <strong>4 色</strong>設計，善用「換球」與反彈路線就能穩穩清盤。</li>
-        <li><strong>三軸老虎機</strong>：<strong>版面全清</strong>或達標分數（每 <strong>2,000</strong> 分；3 萬分後每 <strong>2,500</strong> 分；6 萬分後每 <strong>3,500</strong> 分）都會觸發！第 1、2 軸同步轉動並隨次數漸漸加速，第 3 軸極限手速！</li>
+        <li><strong>輕點畫布發射</strong>：軌道脈衝砲會規律左右晃動，看準角度輕點射出（不點就不會下沉）。</li>
+        <li><strong>黑洞重力吞噬</strong>：最初盤面必有 1 顆黑洞，<strong>連續命中 8 連擊</strong>後下次下沉也會出現 1 顆黑洞。消掉黑洞旁的球即可引爆，<strong>吞噬兩圈範圍＋邊界相鄰同色球</strong>！</li>
+        <li><strong>技巧加分機制</strong>：<strong>彈壁反彈</strong>得分 ×1.5；<strong>切根雪崩</strong>（浮空掉落 ≥ 3 顆）額外加分且本發不扣下沉；<strong>連續命中</strong>最高 ×2.0 倍率，每 4 連擊隨機送「鎖定」或「回溯」+1；<strong>絕境救場</strong>退回安全區凍結 2 發！</li>
+        <li><strong>星際補給艙</strong>：<strong>星域全清</strong>或達標分數（每 <strong>2,000</strong> 分；3 萬後每 <strong>2,500</strong>；6 萬後每 <strong>3,500</strong>）觸發三軸滾動補給艙！</li>
       </ul>
-      <button id="btn-help-close" class="slot-stop-btn" type="button">開始遊玩</button>
+      <button id="btn-help-close" class="slot-stop-btn" type="button">進入深空</button>
     </div>
   </div>
 

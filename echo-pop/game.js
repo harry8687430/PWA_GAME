@@ -29,19 +29,55 @@
   }
 
   const COLORS = [
-    { id: 0, fill: '#F07157', light: '#FAC0B3', name: '紅' },
-    { id: 1, fill: '#55A8E0', light: '#B8DFF8', name: '藍' },
-    { id: 2, fill: '#F2C94C', light: '#FBE8A6', name: '黃' },
-    { id: 3, fill: '#5CC49A', light: '#B8EBD4', name: '綠' }
+    { id: 0, fill: '#FF5E4D', light: '#FFB3A7', dark: '#A62119', name: '熔岩星' },
+    { id: 1, fill: '#47B5FF', light: '#B8E5FF', dark: '#135D9E', name: '冰晶星' },
+    { id: 2, fill: '#FFD147', light: '#FFF0A8', dark: '#B37A09', name: '金環星' },
+    { id: 3, fill: '#38E5A2', light: '#B2FBE0', dark: '#0D8A5A', name: '星雲球' }
   ];
 
   const SLOT_SYMBOLS = [
-    { id: 'aim',    ico: '🎯', name: '穩準', desc: '瞄準器 +1',       megaDesc: '超級大獎！瞄準器 +3' },
-    { id: 'undo',   ico: '↩️', name: '撤回', desc: '取消上一發 +1',   megaDesc: '超級大獎！撤回 +3' },
-    { id: 'wild',   ico: '🌈', name: '百搭', desc: '萬能百搭球 +1',   megaDesc: '超級大獎！百搭球 +3' },
-    { id: 'bomb',   ico: '💣', name: '爆破', desc: '隨機爆破球 +1',   megaDesc: '超級大獎！爆破球 +3' },
-    { id: 'shield', ico: '🛡️', name: '護盾', desc: '緩降護盾 3 發',   megaDesc: '超級大獎！緩降護盾 8 發' },
-    { id: 'score',  ico: '💎', name: '加分', desc: '分數 +180',       megaDesc: '超級大獎！全道具 +1 ＆ +600 分' }
+    {
+      id: 'aim',
+      name: '鎖定',
+      desc: '雷射鎖定 +1',
+      megaDesc: '超級大獎！雷射鎖定 +3',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="#38BDF8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>'
+    },
+    {
+      id: 'undo',
+      name: '回溯',
+      desc: '時空回溯 +1',
+      megaDesc: '超級大獎！時空回溯 +3',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="#A78BFA" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h10a6 6 0 1 1 0 12H9"/><path d="m7 6-4 4 4 4"/></svg>'
+    },
+    {
+      id: 'wild',
+      name: '超新星',
+      desc: '超新星百搭 +1',
+      megaDesc: '超級大獎！超新星 +3',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="5" fill="#FFD147"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M19.1 4.9l-2.8 2.8M7.7 16.3l-2.8 2.8" stroke="#38E5A2"/></svg>'
+    },
+    {
+      id: 'bomb',
+      name: '隕石',
+      desc: '熔岩隕石 +1',
+      megaDesc: '超級大獎！熔岩隕石 +3',
+      svg: '<svg viewBox="0 0 24 24" fill="none"><polygon points="12,3 19,6 21,13 16,20 8,21 3,15 5,7" fill="#5A392E" stroke="#FF7A45" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 9l4 3-1 5M12 12l5-2" stroke="#FFB347" stroke-width="1.6" stroke-linecap="round"/></svg>'
+    },
+    {
+      id: 'shield',
+      name: '力場',
+      desc: '軌道力場 3 發',
+      megaDesc: '超級大獎！軌道力場 8 發',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linejoin="round"><path d="M12 3 4 6.5v5.5c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6.5L12 3Z" fill="rgba(56,189,248,0.2)"/></svg>'
+    },
+    {
+      id: 'score',
+      name: '星核',
+      desc: '能量分數 +180',
+      megaDesc: '超級大獎！全道具 +1 ＆ +600 分',
+      svg: '<svg viewBox="0 0 24 24" fill="none"><polygon points="12,2 20,9 12,22 4,9" fill="#C084FC" stroke="#F5D0FE" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 9h16M12 2v20" stroke="#F5D0FE" stroke-width="1.2"/></svg>'
+    }
   ];
 
   /* ---------------- Audio (Space Ambient BGM + Juicy SFX) ---------------- */
@@ -363,6 +399,11 @@
       this.tone(165, 92, 0.14, 'triangle', 0.07);
     }
 
+    blackhole() {
+      this.tone(150, 42, 0.34, 'sine', 0.11);
+      this.tone(240, 75, 0.28, 'triangle', 0.06, 0.04);
+    }
+
     slotTick(reelIdx = 0) {
       const base = 520 + reelIdx * 115;
       this.tone(base, base * 1.06, 0.028, 'sine', 0.04);
@@ -399,6 +440,7 @@
   /* ---------------- DOM ---------------- */
   const el = {
     canvas: document.getElementById('game-canvas'),
+    streakPill: document.getElementById('streak-pill'),
     toast: document.getElementById('toast-banner'),
     scoreVal: document.getElementById('score-val'),
     bestVal: document.getElementById('best-val'),
@@ -450,6 +492,7 @@
     bestScore: 0,
     bestChain: 0,
     streak: 0,
+    pendingBlackHole: false,
     clutchCooldownShots: 0,
     nextSlotAt: SLOT_SCORE_STEP,
     slotCount: 0,
@@ -482,6 +525,7 @@
         bestScore: state.bestScore,
         bestChain: state.bestChain,
         streak: state.streak,
+        pendingBlackHole: state.pendingBlackHole,
         clutchCooldownShots: state.clutchCooldownShots,
         nextSlotAt: state.nextSlotAt,
         slotCount: state.slotCount,
@@ -509,6 +553,7 @@
       state.bestScore = Number(s.bestScore) || 0;
       state.bestChain = Number(s.bestChain) || 0;
       state.streak = Number(s.streak) || 0;
+      state.pendingBlackHole = Boolean(s.pendingBlackHole);
       state.clutchCooldownShots = Number(s.clutchCooldownShots) || 0;
       state.nextSlotAt = Number(s.nextSlotAt) || SLOT_SCORE_STEP;
       state.slotCount = Number(s.slotCount) || 0;
@@ -607,7 +652,7 @@
     toastTimer = setTimeout(() => { el.toast.hidden = true; }, ms);
   }
 
-  function addFloatingText(x, y, text, color = '#44372E') {
+  function addFloatingText(x, y, text, color = '#F8FAFC') {
     floatingTexts.push({ x, y, text, color, life: 1.0 });
   }
 
@@ -621,9 +666,38 @@
         vy: Math.sin(a) * sp - 0.8,
         r: 3 + Math.random() * 3,
         color,
-        life: 1.0
+        life: 1.0,
+        noGravity: false
       });
     }
+  }
+
+  function spawnImplosion(fromX, fromY, toX, toY, color, count = 4) {
+    for (let i = 0; i < count; i++) {
+      const dx = toX - fromX;
+      const dy = toY - fromY;
+      const dist = Math.max(1, Math.hypot(dx, dy));
+      const sp = dist / 14;
+      particles.push({
+        x: fromX + (Math.random() - 0.5) * 10,
+        y: fromY + (Math.random() - 0.5) * 10,
+        vx: (dx / dist) * sp,
+        vy: (dy / dist) * sp,
+        r: 2.5 + Math.random() * 2.5,
+        color,
+        life: 0.75,
+        noGravity: true
+      });
+    }
+  }
+
+  function placeBlackHoleInRow(r) {
+    if (!state.rows[r]) return;
+    const cols = colsInRow(r);
+    const minC = Math.min(2, cols - 1);
+    const maxC = Math.max(minC, cols - 3);
+    const c = minC + Math.floor(Math.random() * (maxC - minC + 1));
+    state.rows[r].cells[c] = { color: -1, kind: 'blackhole' };
   }
 
   /* ---------------- New Game & Undo ---------------- */
@@ -632,11 +706,15 @@
     for (let r = 0; r < 5; r++) {
       state.rows.push(makeRow(r % 2));
     }
+    // Guarantee 1 black hole on the initial board
+    placeBlackHoleInRow(2 + Math.floor(Math.random() * 2));
+
     state.currentBall = { color: randomActiveColor(), kind: 'normal' };
     state.nextBall = { color: randomActiveColor(), kind: 'normal' };
     state.score = 0;
     state.bestChain = 0;
     state.streak = 0;
+    state.pendingBlackHole = false;
     state.clutchCooldownShots = 0;
     state.nextSlotAt = SLOT_SCORE_STEP;
     state.slotCount = 0;
@@ -664,6 +742,7 @@
       score: state.score,
       bestChain: state.bestChain,
       streak: state.streak,
+      pendingBlackHole: state.pendingBlackHole,
       clutchCooldownShots: state.clutchCooldownShots,
       nextSlotAt: state.nextSlotAt,
       shotsLeftToDrop: state.shotsLeftToDrop,
@@ -682,6 +761,7 @@
     state.score = snap.score;
     state.bestChain = snap.bestChain ?? state.bestChain;
     state.streak = snap.streak ?? 0;
+    state.pendingBlackHole = Boolean(snap.pendingBlackHole);
     state.clutchCooldownShots = snap.clutchCooldownShots ?? 0;
     state.nextSlotAt = snap.nextSlotAt;
     state.shotsLeftToDrop = snap.shotsLeftToDrop;
@@ -818,6 +898,95 @@
     return false;
   }
 
+  /* ---------------- Black Hole 2-Ring + Boundary Same-Color Devour ---------------- */
+  function triggerAdjacentBlackHoles(clearedSet) {
+    const bhQueue = [];
+    const triggeredBHs = new Set();
+
+    for (const k of clearedSet) {
+      const [cr, cc] = k.split(',').map(Number);
+      for (const [nr, nc] of getNeighbors(cr, cc)) {
+        const nbr = state.rows[nr] && state.rows[nr].cells[nc];
+        if (nbr && nbr.kind === 'blackhole') {
+          const bk = `${nr},${nc}`;
+          if (!triggeredBHs.has(bk)) bhQueue.push([nr, nc]);
+        }
+      }
+    }
+
+    let devouredCount = 0;
+    while (bhQueue.length > 0) {
+      const [bhR, bhC] = bhQueue.shift();
+      const bk = `${bhR},${bhC}`;
+      if (triggeredBHs.has(bk)) continue;
+      triggeredBHs.add(bk);
+
+      const bhPos = cellPos(bhR, bhC);
+      const distMap = new Map([[bk, 0]]);
+      const bfsQueue = [[bhR, bhC, 0]];
+
+      while (bfsQueue.length > 0) {
+        const [cr, cc, d] = bfsQueue.shift();
+        if (d >= 2) continue;
+        for (const [nr, nc] of getNeighbors(cr, cc)) {
+          const nk = `${nr},${nc}`;
+          if (!distMap.has(nk) || distMap.get(nk) > d + 1) {
+            distMap.set(nk, d + 1);
+            bfsQueue.push([nr, nc, d + 1]);
+          }
+        }
+      }
+
+      const localDevoured = new Set();
+      for (const [k, d] of distMap.entries()) {
+        const [kr, kc] = k.split(',').map(Number);
+        const cell = state.rows[kr] && state.rows[kr].cells[kc];
+        if (!cell) continue;
+        localDevoured.add(k);
+
+        if (cell.kind === 'blackhole' && !triggeredBHs.has(k)) {
+          bhQueue.push([kr, kc]);
+        }
+
+        // Outer boundary (ring 2): devour adjacent same-color balls
+        if (d === 2 && cell.kind !== 'blackhole') {
+          for (const [nr, nc] of getNeighbors(kr, kc)) {
+            const nk = `${nr},${nc}`;
+            if (distMap.has(nk)) continue;
+            const nbrCell = state.rows[nr] && state.rows[nr].cells[nc];
+            if (!nbrCell || nbrCell.kind === 'blackhole') continue;
+            const sameColor =
+              (cell.kind === 'normal' && (nbrCell.color === cell.color || nbrCell.kind === 'wild')) ||
+              (cell.kind === 'wild' && nbrCell.kind === 'normal');
+            if (sameColor) {
+              localDevoured.add(nk);
+            }
+          }
+        }
+      }
+
+      for (const dk of localDevoured) {
+        if (!clearedSet.has(dk)) devouredCount++;
+        clearedSet.add(dk);
+        const [dr, dc] = dk.split(',').map(Number);
+        const dCell = state.rows[dr] && state.rows[dr].cells[dc];
+        if (dCell) {
+          const dPos = cellPos(dr, dc);
+          const col = COLORS[dCell.color] ? COLORS[dCell.color].fill : '#C084FC';
+          spawnImplosion(dPos.x, dPos.y, bhPos.x, bhPos.y, col, 4);
+        }
+      }
+
+      spawnBurst(bhPos.x, bhPos.y, '#A855F7', 12);
+      addFloatingText(bhPos.x, bhPos.y - 10, '黑洞吞噬！', '#E879F9');
+    }
+
+    if (triggeredBHs.size > 0) {
+      sfx.blackhole();
+    }
+    return { triggered: triggeredBHs.size > 0, devouredCount };
+  }
+
   /* ---------------- Match-3+, Floating Drop & Skill Bonuses ---------------- */
   function resolveSnap(r, c, ball) {
     const wasNearDanger = isNearDangerZone();
@@ -825,27 +994,25 @@
     const snapPos = cellPos(r, c);
     sfx.stick();
 
-    let clearedCells = [];
+    let clearedSet = new Set();
 
     if (ball.kind === 'bomb') {
-      // Bomb clears hit cell + neighbors + 1 random extra direction
-      const bombSet = new Set([`${r},${c}`]);
+      // Meteor clears hit cell + neighbors + 1 random extra direction
+      clearedSet.add(`${r},${c}`);
       for (const [nr, nc] of getNeighbors(r, c)) {
-        if (state.rows[nr].cells[nc]) bombSet.add(`${nr},${nc}`);
+        if (state.rows[nr].cells[nc]) clearedSet.add(`${nr},${nc}`);
       }
-      // Random directional blast (2 extra cells in a random direction)
       const nbrs = getNeighbors(r, c);
       if (nbrs.length > 0) {
         const [rr, rc] = nbrs[Math.floor(Math.random() * nbrs.length)];
         for (const [nr2, nc2] of getNeighbors(rr, rc)) {
-          if (state.rows[nr2].cells[nc2]) bombSet.add(`${nr2},${nc2}`);
+          if (state.rows[nr2].cells[nc2]) clearedSet.add(`${nr2},${nc2}`);
         }
       }
-      clearedCells = [...bombSet].map(k => k.split(',').map(Number));
       sfx.bomb();
-      addFloatingText(snapPos.x, snapPos.y, '💣 爆破！', '#E86F51');
+      addFloatingText(snapPos.x, snapPos.y, '隕石衝擊！', '#FF7A45');
     } else {
-      // Normal or Wildcard match
+      // Normal or Wildcard match (blackhole cannot match by color)
       const targetColors = ball.kind === 'wild'
         ? [0, 1, 2, 3]
         : [ball.color];
@@ -858,7 +1025,7 @@
           const [cr, cc] = queue.shift();
           for (const [nr, nc] of getNeighbors(cr, cc)) {
             const cell = state.rows[nr].cells[nc];
-            if (!cell) continue;
+            if (!cell || cell.kind === 'blackhole') continue;
             if (cell.color === tryColor || cell.kind === 'wild') {
               const k = `${nr},${nc}`;
               if (!visited.has(k)) {
@@ -874,25 +1041,28 @@
       }
 
       if (bestGroup.size >= 3) {
-        clearedCells = [...bestGroup].map(k => k.split(',').map(Number));
+        clearedSet = bestGroup;
       }
     }
 
     let skipDropTick = false;
 
-    if (clearedCells.length > 0) {
+    if (clearedSet.size > 0) {
+      const bhRes = triggerAdjacentBlackHoles(clearedSet);
+      const clearedCells = [...clearedSet].map(k => k.split(',').map(Number));
+
       state.streak += 1;
       state.bestChain = Math.max(state.bestChain, state.streak);
 
       let sumX = 0;
       let sumY = 0;
       for (const [cr, cc] of clearedCells) {
-        const cell = state.rows[cr].cells[cc];
+        const cell = state.rows[cr] && state.rows[cr].cells[cc];
         if (!cell) continue;
         const p = cellPos(cr, cc);
         sumX += p.x;
         sumY += p.y;
-        spawnBurst(p.x, p.y, COLORS[cell.color] ? COLORS[cell.color].fill : '#F2C94C', 7);
+        spawnBurst(p.x, p.y, COLORS[cell.color] ? COLORS[cell.color].fill : '#C084FC', 7);
         state.rows[cr].cells[cc] = null;
       }
 
@@ -901,7 +1071,7 @@
       for (const [fr, fc] of floating) {
         const cell = state.rows[fr].cells[fc];
         const p = cellPos(fr, fc);
-        spawnBurst(p.x, p.y, COLORS[cell.color] ? COLORS[cell.color].fill : '#AAA', 5);
+        spawnBurst(p.x, p.y, COLORS[cell.color] ? COLORS[cell.color].fill : '#94A3B8', 5);
         state.rows[fr].cells[fc] = null;
       }
 
@@ -925,7 +1095,7 @@
       }
 
       addScore(pts);
-      sfx.pop(clearedCells.length, chainDepth + Math.min(state.streak, 4));
+      sfx.pop(clearedCells.length, Math.min(state.streak, 5));
       if (floating.length > 0) {
         setTimeout(() => sfx.dropFloating(floating.length), 110);
       }
@@ -937,30 +1107,36 @@
       if (isAvalanche) tags.push(`雪崩 ${floating.length} 顆`);
       if (isClutchSave) tags.push('絕境救場');
 
-      addFloatingText(cx, cy, tags.length > 0 ? `${tags[0]} +${pts}` : `+${pts}`, '#D9534F');
+      addFloatingText(cx, cy, tags.length > 0 ? `${tags[0]} +${pts}` : `+${pts}`, '#FFD147');
 
-      // Every 4 consecutive hits grants a minor utility item (Aim or Undo)
+      // 8-hit streak queues a Black Hole for the next ceiling drop; every 4 hits grants Aim or Undo
       let streakRewardMsg = '';
-      if (state.streak % 4 === 0) {
+      if (state.streak > 0 && state.streak % 8 === 0) {
+        state.pendingBlackHole = true;
+        streakRewardMsg = '8 連擊達成！下次軌道下沉將出現黑洞！';
+        sfx.echo();
+      } else if (state.streak % 4 === 0) {
         if (Math.random() < 0.5) {
           state.items.aim += 1;
-          streakRewardMsg = '🔥 4 連擊！獲得 🎯 穩準 +1';
+          streakRewardMsg = '4 連擊！獲得 雷射鎖定 +1';
         } else {
           state.items.undo += 1;
-          streakRewardMsg = '🔥 4 連擊！獲得 ↩️ 撤回 +1';
+          streakRewardMsg = '4 連擊！獲得 時空回溯 +1';
         }
         sfx.echo();
       }
 
-      if (isClutchSave) {
+      if (bhRes.triggered) {
+        showToast(`黑洞啟動！吞噬了 ${bhRes.devouredCount} 顆周邊星體！`, 2100);
+      } else if (isClutchSave) {
         sfx.echo();
-        showToast('❄️ 絕境救場！緊急凍結 2 發 ＋100 分！', 2200);
+        showToast('絕境救場！緊急凍結 2 發 ＋100 分！', 2200);
       } else if (streakRewardMsg) {
-        showToast(streakRewardMsg, 2000);
+        showToast(streakRewardMsg, 2100);
       } else if (isAvalanche) {
-        showToast(`🪨 切根雪崩！掉落 ${floating.length} 顆，本發不扣降排！`, 1900);
+        showToast(`切根雪崩！掉落 ${floating.length} 顆，本發不扣下沉！`, 1900);
       } else if (isBankShot) {
-        showToast(`🎯 彈壁神射！得分 ×1.5（+${pts}）`, 1600);
+        showToast(`彈壁神射！得分 ×1.5（+${pts}）`, 1600);
       }
     } else {
       state.streak = 0;
@@ -1034,10 +1210,11 @@
       addScore(300);
       // Refill 3 fresh rows right behind the slot modal so game continues smoothly
       for (let r = 0; r < 3; r++) state.rows.push(makeRow(r % 2));
+      placeBlackHoleInRow(1);
       state.shotsLeftToDrop = DROP_EVERY;
       updateHUD();
       saveState();
-      openSlotMachine('🎉 版面全清！');
+      openSlotMachine('星域全清！');
       return;
     }
 
@@ -1054,7 +1231,7 @@
       state.nextSlotAt += getSlotStepForScore(hitThreshold);
       updateHUD();
       saveState();
-      openSlotMachine(`⭐ 突破 ${hitThreshold.toLocaleString('en-US')} 分！`);
+      openSlotMachine(`突破 ${hitThreshold.toLocaleString('en-US')} 分！`);
       return;
     }
 
@@ -1082,9 +1259,15 @@
     const firstOffset = state.rows.length > 0 ? state.rows[0].offset : 0;
     const newOffset = firstOffset === 0 ? 1 : 0;
     state.rows.unshift(makeRow(newOffset));
+    if (state.pendingBlackHole) {
+      placeBlackHoleInRow(0);
+      state.pendingBlackHole = false;
+      showToast('黑洞隨軌道下沉出現了！', 1800);
+    } else {
+      showToast('上方降下 1 排新星體！', 1400);
+    }
     trimEmptyBottomRows();
     sfx.rowDrop();
-    showToast('上方降下 1 排新泡泡！', 1400);
   }
 
   /* ---------------- 3-Reel Progressive Slot Machine ---------------- */
@@ -1124,7 +1307,7 @@
       const strip = document.getElementById(`reel-strip-${i}`);
       if (!strip) continue;
       strip.innerHTML = seq.map(sym =>
-        `<div class="reel-item"><span class="reel-ico">${sym.ico}</span><span class="reel-name">${sym.name}</span></div>`
+        `<div class="reel-item"><span class="reel-ico">${sym.svg}</span><span class="reel-name">${sym.name}</span></div>`
       ).join('');
     }
   }
@@ -1323,20 +1506,33 @@
     if (state.shieldLeft > 0) {
       el.dropCard.classList.add('is-shield');
       el.dropCard.classList.remove('is-urgent');
-      el.dropLabel.textContent = '凍結降排';
+      el.dropLabel.textContent = '凍結下沉';
       el.dropVal.textContent = `${state.shieldLeft} 發`;
     } else {
       el.dropCard.classList.remove('is-shield');
       el.dropCard.classList.toggle('is-urgent', state.shotsLeftToDrop <= 2);
-      el.dropLabel.textContent = '降排倒數';
+      el.dropLabel.textContent = '軌道下沉';
       el.dropVal.textContent = `${state.shotsLeftToDrop} 發`;
+    }
+
+    // Hit streak pill for next Black Hole
+    if (state.pendingBlackHole) {
+      el.streakPill.hidden = false;
+      el.streakPill.classList.add('is-ready');
+      el.streakPill.textContent = '黑洞就緒・下次下沉登場';
+    } else if (state.streak > 0) {
+      el.streakPill.hidden = false;
+      el.streakPill.classList.remove('is-ready');
+      el.streakPill.textContent = `連擊 ${state.streak % 8}/8`;
+    } else {
+      el.streakPill.hidden = true;
     }
 
     // Next ball preview dot
     if (state.nextBall.kind === 'wild') {
-      el.nextDot.style.background = 'conic-gradient(#F07157, #F2C94C, #5CC49A, #55A8E0, #F07157)';
+      el.nextDot.style.background = 'conic-gradient(#FF5E4D, #FFD147, #38E5A2, #47B5FF, #FF5E4D)';
     } else if (state.nextBall.kind === 'bomb') {
-      el.nextDot.style.background = '#44372E';
+      el.nextDot.style.background = 'radial-gradient(circle at 35% 35%, #FF7A45, #4B2E24)';
     } else {
       el.nextDot.style.background = COLORS[state.nextBall.color].fill;
     }
@@ -1359,63 +1555,185 @@
   }
 
   /* ---------------- Canvas Drawing ---------------- */
-  function drawBubble(x, y, colorIdx, kind = 'normal', radius = R) {
+  const STARS = Array.from({ length: 48 }, (_, i) => ({
+    x: ((i * 73 + 19) % 370) + 5,
+    y: ((i * 137 + 31) % 480) + 10,
+    r: (i % 3 === 0 ? 1.5 : 0.9),
+    phase: i * 0.7
+  }));
+
+  function drawCosmicBall(x, y, colorIdx, kind = 'normal', radius = R, nowSec = 0) {
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(x, y, radius - 1, 0, Math.PI * 2);
 
-    if (kind === 'wild') {
-      const grad = ctx.createLinearGradient(x - radius, y - radius, x + radius, y + radius);
-      grad.addColorStop(0, '#F07157');
-      grad.addColorStop(0.35, '#F2C94C');
-      grad.addColorStop(0.7, '#5CC49A');
-      grad.addColorStop(1, '#55A8E0');
-      ctx.fillStyle = grad;
-    } else if (kind === 'bomb') {
-      ctx.fillStyle = '#4A3D34';
-    } else {
-      const col = COLORS[colorIdx] || COLORS[0];
-      ctx.fillStyle = col.fill;
-    }
-    ctx.fill();
-
-    // Glossy highlight
-    ctx.beginPath();
-    ctx.ellipse(x - radius * 0.32, y - radius * 0.34, radius * 0.28, radius * 0.16, -0.5, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
-    ctx.fill();
-
-    // Ink border
-    ctx.beginPath();
-    ctx.arc(x, y, radius - 1, 0, Math.PI * 2);
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = '#44372E';
-    ctx.stroke();
-
-    // Cute minimalist face or bomb icon
-    if (kind === 'bomb') {
-      ctx.fillStyle = '#FFFDF8';
-      ctx.font = `bold ${Math.round(radius * 0.9)}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('💣', x, y + 1);
-    } else if (kind === 'wild') {
-      ctx.fillStyle = '#FFFDF8';
-      ctx.font = `bold ${Math.round(radius * 0.85)}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('★', x, y + 1);
-    } else {
-      ctx.fillStyle = '#44372E';
+    if (kind === 'blackhole') {
+      // Rotating purple/cyan accretion disk
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(nowSec * 1.4);
+      const diskGrad = ctx.createRadialGradient(0, 0, radius * 0.4, 0, 0, radius * 1.15);
+      diskGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+      diskGrad.addColorStop(0.55, 'rgba(139, 92, 246, 0.85)');
+      diskGrad.addColorStop(0.85, 'rgba(56, 189, 248, 0.45)');
+      diskGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = diskGrad;
       ctx.beginPath();
-      ctx.arc(x - radius * 0.24, y - radius * 0.04, 2.1, 0, Math.PI * 2);
-      ctx.arc(x + radius * 0.24, y - radius * 0.04, 2.1, 0, Math.PI * 2);
+      ctx.arc(0, 0, radius * 1.12, 0, Math.PI * 2);
       ctx.fill();
 
+      ctx.strokeStyle = 'rgba(216, 180, 254, 0.85)';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(x, y + radius * 0.08, 3.2, 0.15, Math.PI - 0.15);
+      ctx.ellipse(0, 0, radius * 1.05, radius * 0.36, -0.35, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Pure black event horizon core
+      ctx.beginPath();
+      ctx.arc(x, y, radius * 0.62, 0, Math.PI * 2);
+      ctx.fillStyle = '#03040B';
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = '#C084FC';
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'bomb') {
+      // Jagged Meteor rock with glowing magma cracks
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.beginPath();
+      const pts = 7;
+      for (let i = 0; i < pts; i++) {
+        const a = (Math.PI * 2 * i) / pts - 0.3;
+        const rr = radius * (i % 2 === 0 ? 0.96 : 0.78);
+        const px = Math.cos(a) * rr;
+        const py = Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      const rockGrad = ctx.createRadialGradient(-radius * 0.25, -radius * 0.25, 2, 0, 0, radius);
+      rockGrad.addColorStop(0, '#785040');
+      rockGrad.addColorStop(1, '#36211A');
+      ctx.fillStyle = rockGrad;
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#FF7A45';
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FFB347';
       ctx.lineWidth = 1.6;
-      ctx.strokeStyle = '#44372E';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-radius * 0.35, -radius * 0.25);
+      ctx.lineTo(0, radius * 0.05);
+      ctx.lineTo(-radius * 0.15, radius * 0.45);
+      ctx.moveTo(0, radius * 0.05);
+      ctx.lineTo(radius * 0.4, -radius * 0.15);
+      ctx.stroke();
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'wild') {
+      // Supernova / Rainbow Nebula
+      const grad = ctx.createRadialGradient(x - radius * 0.2, y - radius * 0.2, 2, x, y, radius);
+      grad.addColorStop(0, '#FFFFFF');
+      grad.addColorStop(0.35, '#FFD147');
+      grad.addColorStop(0.7, '#38E5A2');
+      grad.addColorStop(1, '#6366F1');
+      ctx.beginPath();
+      ctx.arc(x, y, radius - 1, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#E0F2FE';
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      const s = radius * 0.52;
+      ctx.moveTo(x, y - s);
+      ctx.quadraticCurveTo(x, y, x + s, y);
+      ctx.quadraticCurveTo(x, y, x, y + s);
+      ctx.quadraticCurveTo(x, y, x - s, y);
+      ctx.quadraticCurveTo(x, y, x, y - s);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // 4 Distinct Cosmic Planets (No faces — distinct color + surface texture/shape)
+    const col = COLORS[colorIdx] || COLORS[0];
+    const grad = ctx.createRadialGradient(x - radius * 0.3, y - radius * 0.32, radius * 0.12, x, y, radius);
+    grad.addColorStop(0, col.light);
+    grad.addColorStop(0.55, col.fill);
+    grad.addColorStop(1, col.dark);
+
+    ctx.beginPath();
+    ctx.arc(x, y, radius - 1.2, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, radius - 1.5, 0, Math.PI * 2);
+    ctx.clip();
+
+    if (colorIdx === 0) {
+      // 0: Lava Planet — glowing magma fissures
+      ctx.strokeStyle = 'rgba(255, 224, 130, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x - radius * 0.55, y - radius * 0.1);
+      ctx.lineTo(x - radius * 0.1, y + radius * 0.18);
+      ctx.lineTo(x + radius * 0.45, y - radius * 0.25);
+      ctx.moveTo(x - radius * 0.1, y + radius * 0.18);
+      ctx.lineTo(x + radius * 0.15, y + radius * 0.55);
+      ctx.stroke();
+    } else if (colorIdx === 1) {
+      // 1: Ice Crystal Planet — diagonal frost bands
+      ctx.strokeStyle = 'rgba(224, 247, 255, 0.65)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(x - radius * 0.7, y - radius * 0.3);
+      ctx.lineTo(x + radius * 0.35, y - radius * 0.75);
+      ctx.moveTo(x - radius * 0.55, y + radius * 0.45);
+      ctx.lineTo(x + radius * 0.65, y - radius * 0.2);
+      ctx.stroke();
+    } else if (colorIdx === 2) {
+      // 2: Gold Saturn — equatorial band
+      ctx.fillStyle = 'rgba(180, 115, 10, 0.32)';
+      ctx.fillRect(x - radius, y - radius * 0.14, radius * 2, radius * 0.28);
+    } else {
+      // 3: Emerald Nebula — swirling gas spiral
+      ctx.strokeStyle = 'rgba(209, 250, 229, 0.68)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(x, y, radius * 0.42, 0.2, Math.PI * 1.45);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, radius * 0.68, Math.PI * 0.9, Math.PI * 1.95);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(x, y, radius - 1.2, 0, Math.PI * 2);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.stroke();
+
+    // Tilted Saturn Ring for Gold Planet (colorIdx === 2)
+    if (colorIdx === 2) {
+      ctx.beginPath();
+      ctx.ellipse(x, y, radius * 1.24, radius * 0.32, -0.42, -0.15, Math.PI + 0.15);
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = '#FFF3B0';
       ctx.stroke();
     }
 
@@ -1482,7 +1800,7 @@
       const pt = particles[i];
       pt.x += pt.vx;
       pt.y += pt.vy;
-      pt.vy += 0.12;
+      if (!pt.noGravity) pt.vy += 0.12;
       pt.life -= dt * 2.2;
       if (pt.life <= 0) particles.splice(i, 1);
     }
@@ -1499,6 +1817,7 @@
   function renderFrame(now) {
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
+    const nowSec = now / 1000;
 
     if (!isResolving && !state.isGameOver && el.slotModal.hidden && el.helpModal.hidden && el.settingsModal.hidden) {
       aimTime += dt;
@@ -1507,44 +1826,66 @@
     stepPhysics(dt);
     updateSlotReels(dt);
 
-    // Clear background
+    // Deep space background
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = '#F7F0E0';
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, '#070B1E');
+    bgGrad.addColorStop(0.55, '#0D1433');
+    bgGrad.addColorStop(1, '#121A40');
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Danger line
+    // Twinkling stars
+    for (const st of STARS) {
+      const alpha = 0.25 + 0.5 * (0.5 + 0.5 * Math.sin(nowSec * 1.8 + st.phase));
+      ctx.fillStyle = `rgba(224, 231, 255, ${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Gravity threshold line (Danger line)
     ctx.save();
     ctx.setLineDash([7, 6]);
     ctx.lineWidth = 2;
-    ctx.strokeStyle = 'rgba(217, 83, 79, 0.68)';
+    ctx.strokeStyle = 'rgba(255, 94, 108, 0.72)';
     ctx.beginPath();
     ctx.moveTo(12, DANGER_Y);
     ctx.lineTo(W - 12, DANGER_Y);
     ctx.stroke();
-    ctx.fillStyle = 'rgba(217, 83, 79, 0.78)';
+    ctx.fillStyle = 'rgba(255, 138, 149, 0.88)';
     ctx.font = 'bold 11px "Noto Sans TC", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('警戒線', 14, DANGER_Y - 7);
+    ctx.fillText('重力防線', 14, DANGER_Y - 7);
     ctx.restore();
 
-    // Draw grid bubbles
+    // Draw grid cosmic balls
     for (let r = 0; r < state.rows.length; r++) {
       for (let c = 0; c < colsInRow(r); c++) {
         const cell = state.rows[r].cells[c];
         if (!cell) continue;
         const p = cellPos(r, c);
-        drawBubble(p.x, p.y, cell.color, cell.kind, R);
+        drawCosmicBall(p.x, p.y, cell.color, cell.kind, R, nowSec);
       }
     }
 
-    // Draw swaying aim ray when ready
+    // Orbital Pulse Cannon base
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(LAUNCH_X, LAUNCH_Y, R + 7, Math.PI, 0);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    // Draw swaying laser aim ray when ready
     if (!isResolving && !state.isGameOver) {
       const angle = getAimAngle();
       const ray = state.aimArmed ? computeAimRay(angle, 2, 260) : computeAimRay(angle, 0, 26);
       ctx.save();
       ctx.setLineDash(state.aimArmed ? [6, 4] : [5, 7]);
       ctx.lineWidth = state.aimArmed ? 3 : 2.2;
-      ctx.strokeStyle = state.aimArmed ? '#2D8CA3' : 'rgba(68, 55, 46, 0.45)';
+      ctx.strokeStyle = state.aimArmed ? '#38BDF8' : 'rgba(186, 230, 253, 0.55)';
       ctx.beginPath();
       ctx.moveTo(ray[0].x, ray[0].y);
       for (let i = 1; i < ray.length; i++) ctx.lineTo(ray[i].x, ray[i].y);
@@ -1553,17 +1894,25 @@
       const tip = ray[ray.length - 1];
       ctx.beginPath();
       ctx.arc(tip.x, tip.y, state.aimArmed ? 6 : 4.5, 0, Math.PI * 2);
-      ctx.fillStyle = state.aimArmed ? '#2D8CA3' : '#E86F51';
+      ctx.fillStyle = state.aimArmed ? '#38BDF8' : '#FF7A45';
       ctx.fill();
       ctx.restore();
 
-      // Launcher bubble
-      drawBubble(LAUNCH_X, LAUNCH_Y, state.currentBall.color, state.currentBall.kind, R);
+      // Launcher ball
+      drawCosmicBall(LAUNCH_X, LAUNCH_Y, state.currentBall.color, state.currentBall.kind, R, nowSec);
     }
 
     // Flying projectiles
     for (const p of projectiles) {
-      drawBubble(p.x, p.y, p.color, p.kind, R);
+      if (p.kind === 'bomb') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, R * 1.2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 122, 69, 0.32)';
+        ctx.fill();
+        ctx.restore();
+      }
+      drawCosmicBall(p.x, p.y, p.color, p.kind, R, nowSec);
     }
 
     // Particles
@@ -1583,8 +1932,8 @@
       ctx.globalAlpha = Math.max(0, ft.life);
       ctx.font = '900 15px "Noto Sans TC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#FFFDF8';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#070B1E';
       ctx.strokeText(ft.text, ft.x, ft.y);
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, ft.x, ft.y);
