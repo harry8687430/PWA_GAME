@@ -116,6 +116,7 @@
     btnRestart: document.getElementById('btn-restart'),
     slotModal: document.getElementById('slot-modal'),
     slotReason: document.getElementById('slot-reason'),
+    slotSubtitle: document.getElementById('slot-subtitle'),
     slotResultBox: document.getElementById('slot-result-box'),
     slotResultTitle: document.getElementById('slot-result-title'),
     slotResultDesc: document.getElementById('slot-result-desc'),
@@ -142,6 +143,7 @@
     streak: 0,
     clutchCooldownShots: 0,
     nextSlotAt: SLOT_SCORE_STEP,
+    slotCount: 0,
     shotsLeftToDrop: DROP_EVERY,
     shieldLeft: 0,
     aimArmed: false,
@@ -172,6 +174,7 @@
         streak: state.streak,
         clutchCooldownShots: state.clutchCooldownShots,
         nextSlotAt: state.nextSlotAt,
+        slotCount: state.slotCount,
         shotsLeftToDrop: state.shotsLeftToDrop,
         shieldLeft: state.shieldLeft,
         items: state.items,
@@ -197,6 +200,7 @@
       state.streak = Number(s.streak) || 0;
       state.clutchCooldownShots = Number(s.clutchCooldownShots) || 0;
       state.nextSlotAt = Number(s.nextSlotAt) || SLOT_SCORE_STEP;
+      state.slotCount = Number(s.slotCount) || 0;
       state.shotsLeftToDrop = typeof s.shotsLeftToDrop === 'number' ? s.shotsLeftToDrop : DROP_EVERY;
       state.shieldLeft = Number(s.shieldLeft) || 0;
       if (s.items) state.items = { ...state.items, ...s.items };
@@ -321,6 +325,7 @@
     state.streak = 0;
     state.clutchCooldownShots = 0;
     state.nextSlotAt = SLOT_SCORE_STEP;
+    state.slotCount = 0;
     state.shotsLeftToDrop = DROP_EVERY;
     state.shieldLeft = 0;
     state.aimArmed = false;
@@ -329,6 +334,8 @@
     state.history = [];
     projectiles = [];
     isResolving = false;
+    slotState.active = false;
+    slotState.spinning = [false, false, false];
     el.overModal.hidden = true;
     el.slotModal.hidden = true;
     updateHUD();
@@ -764,46 +771,131 @@
   }
 
   /* ---------------- 3-Reel Progressive Slot Machine ---------------- */
-  const REEL_SPEEDS = [460, 240, 115]; // 1: Slow, 2: Medium, 3: Human-Limit Fast!
+  const SLOT_SLOW_MS = 460;       // Original reel 1 speed
+  const SLOT_MED_MS = 240;        // Original reel 2 speed
+  const SLOT_FAST_MS = 115;       // Original reel 3 speed (human-limit fast)
+  const SLOT_SPEED_STEP_MS = 55;  // 460 -> 405 -> 350 -> 295 -> 240
+  const REEL_WIN_H = 92;
+  const REEL_ITEM_H = 56;
+
+  let reelStripsBuilt = false;
   let slotState = {
     active: false,
     currentReel: 0,
     indices: [0, 1, 2],
-    timers: [null, null, null]
+    pos: [0, 2, 4],
+    speedsMs: [SLOT_SLOW_MS, SLOT_SLOW_MS, SLOT_FAST_MS],
+    speedLabels: ['慢', '慢', '極限'],
+    spinning: [false, false, false],
+    snapping: [false, false, false],
+    snapFrom: [0, 0, 0],
+    snapTo: [0, 0, 0],
+    snapT: [0, 0, 0]
   };
 
+  function ensureReelStrips() {
+    if (reelStripsBuilt) return;
+    reelStripsBuilt = true;
+    const N = SLOT_SYMBOLS.length;
+    const seq = [
+      SLOT_SYMBOLS[N - 1],
+      ...SLOT_SYMBOLS,
+      SLOT_SYMBOLS[0],
+      SLOT_SYMBOLS[1]
+    ];
+    for (let i = 0; i < 3; i++) {
+      const strip = document.getElementById(`reel-strip-${i}`);
+      if (!strip) continue;
+      strip.innerHTML = seq.map(sym =>
+        `<div class="reel-item"><span class="reel-ico">${sym.ico}</span><span class="reel-name">${sym.name}</span></div>`
+      ).join('');
+    }
+  }
+
+  function renderReelStrip(reelIdx, pos) {
+    const strip = document.getElementById(`reel-strip-${reelIdx}`);
+    if (!strip) return;
+    const y = REEL_WIN_H / 2 - (pos + 1.5) * REEL_ITEM_H;
+    strip.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0)`;
+  }
+
+  function getFrontSpeedLabel(frontMs) {
+    if (frontMs >= 440) return '慢';
+    if (frontMs >= 380) return '稍慢';
+    if (frontMs >= 320) return '漸快';
+    if (frontMs > SLOT_MED_MS) return '較快';
+    return '中';
+  }
+
   function openSlotMachine(reasonText) {
+    ensureReelStrips();
+
+    const count = state.slotCount || 0;
+    const frontMs = Math.max(SLOT_MED_MS, SLOT_SLOW_MS - count * SLOT_SPEED_STEP_MS);
+    state.slotCount = count + 1;
+    saveState();
+
+    const frontLabel = getFrontSpeedLabel(frontMs);
     slotState.active = true;
     slotState.currentReel = 0;
     slotState.indices = [0, 2, 4];
+    slotState.pos = [0, 2, 4];
+    slotState.speedsMs = [frontMs, frontMs, SLOT_FAST_MS];
+    slotState.speedLabels = [frontLabel, frontLabel, '極限'];
+    slotState.spinning = [true, true, true];
+    slotState.snapping = [false, false, false];
+
     el.slotReason.textContent = reasonText;
     el.slotResultBox.hidden = true;
-    el.btnSlotStop.textContent = '停下第 1 軸！（慢）';
+    if (frontMs <= SLOT_MED_MS) {
+      el.slotSubtitle.textContent = '第 1、2 軸同步中速 → 第 3 軸極限反應！';
+    } else if (count === 0) {
+      el.slotSubtitle.textContent = '第 1、2 軸同步慢速 → 第 3 軸極限反應！';
+    } else {
+      el.slotSubtitle.textContent = `第 1、2 軸同步加速中（${frontLabel}）→ 第 3 軸極限反應！`;
+    }
+    el.btnSlotStop.textContent = `停下第 1 軸！（${frontLabel}）`;
 
     for (let i = 0; i < 3; i++) {
       const box = document.getElementById(`reel-${i}`);
       box.classList.remove('is-locked');
       box.classList.toggle('is-spinning', i === 0);
-      renderReelSymbol(i);
-      startReelSpin(i);
+      const speedEl = document.getElementById(`reel-speed-${i}`);
+      if (speedEl) speedEl.textContent = slotState.speedLabels[i];
+      renderReelStrip(i, slotState.pos[i]);
     }
 
     el.slotModal.hidden = false;
   }
 
-  function renderReelSymbol(reelIdx) {
-    const sym = SLOT_SYMBOLS[slotState.indices[reelIdx]];
-    document.getElementById(`reel-ico-${reelIdx}`).textContent = sym.ico;
-    document.getElementById(`reel-name-${reelIdx}`).textContent = sym.name;
-  }
-
-  function startReelSpin(reelIdx) {
-    clearInterval(slotState.timers[reelIdx]);
-    slotState.timers[reelIdx] = setInterval(() => {
-      slotState.indices[reelIdx] = (slotState.indices[reelIdx] + 1) % SLOT_SYMBOLS.length;
-      renderReelSymbol(reelIdx);
-      if (reelIdx === slotState.currentReel) sfx.slotTick();
-    }, REEL_SPEEDS[reelIdx]);
+  function updateSlotReels(dt) {
+    if (!slotState.active) return;
+    const N = SLOT_SYMBOLS.length;
+    for (let i = 0; i < 3; i++) {
+      if (slotState.spinning[i]) {
+        const prevStep = Math.floor(slotState.pos[i]);
+        slotState.pos[i] += (1000 / slotState.speedsMs[i]) * dt;
+        const nextStep = Math.floor(slotState.pos[i]);
+        if (nextStep !== prevStep && i === slotState.currentReel) {
+          sfx.slotTick();
+        }
+        if (slotState.pos[i] >= N) {
+          slotState.pos[i] %= N;
+        }
+        renderReelStrip(i, slotState.pos[i]);
+      } else if (slotState.snapping[i]) {
+        slotState.snapT[i] = Math.min(1, slotState.snapT[i] + dt / 0.11);
+        const t = slotState.snapT[i];
+        const ease = 1 - (1 - t) * (1 - t);
+        const cur = slotState.snapFrom[i] + (slotState.snapTo[i] - slotState.snapFrom[i]) * ease;
+        renderReelStrip(i, cur);
+        if (t >= 1) {
+          slotState.snapping[i] = false;
+          slotState.pos[i] = slotState.indices[i];
+          renderReelStrip(i, slotState.pos[i]);
+        }
+      }
+    }
   }
 
   function handleSlotStop() {
@@ -820,7 +912,14 @@
     }
 
     const r = slotState.currentReel;
-    clearInterval(slotState.timers[r]);
+    const N = SLOT_SYMBOLS.length;
+    const nearest = Math.round(slotState.pos[r]);
+    slotState.indices[r] = ((nearest % N) + N) % N;
+    slotState.spinning[r] = false;
+    slotState.snapping[r] = true;
+    slotState.snapFrom[r] = slotState.pos[r];
+    slotState.snapTo[r] = nearest;
+    slotState.snapT[r] = 0;
     sfx.slotStop();
 
     const box = document.getElementById(`reel-${r}`);
@@ -831,8 +930,7 @@
     if (slotState.currentReel < 3) {
       const next = slotState.currentReel;
       document.getElementById(`reel-${next}`).classList.add('is-spinning');
-      const labels = ['停下第 1 軸！（慢）', '停下第 2 軸！（中）', '停下第 3 軸！（極限）'];
-      el.btnSlotStop.textContent = labels[next];
+      el.btnSlotStop.textContent = `停下第 ${next + 1} 軸！（${slotState.speedLabels[next]}）`;
     } else {
       evaluateSlotPayout();
     }
@@ -1089,6 +1187,7 @@
     }
 
     stepPhysics(dt);
+    updateSlotReels(dt);
 
     // Clear background
     ctx.clearRect(0, 0, W, H);
