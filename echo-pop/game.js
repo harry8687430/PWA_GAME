@@ -19,8 +19,14 @@
   const LAUNCH_X = W / 2;
   const LAUNCH_Y = 466;
   const DROP_EVERY = 5;
-  const SLOT_SCORE_STEP = 1200;
+  const SLOT_SCORE_STEP = 2000;
   const STORAGE_KEY = 'echo_pop_pwa_v2';
+
+  function getSlotStepForScore(score) {
+    if (score >= 60000) return 3500;
+    if (score >= 30000) return 2500;
+    return 2000;
+  }
 
   const COLORS = [
     { id: 0, fill: '#F07157', light: '#FAC0B3', name: '紅' },
@@ -132,7 +138,9 @@
     nextBall: { color: 1, kind: 'normal' },
     score: 0,
     bestScore: 0,
-    bestChain: 1,
+    bestChain: 0,
+    streak: 0,
+    clutchCooldownShots: 0,
     nextSlotAt: SLOT_SCORE_STEP,
     shotsLeftToDrop: DROP_EVERY,
     shieldLeft: 0,
@@ -145,11 +153,10 @@
 
   let aimTime = 0;
   let lastFrame = performance.now();
-  let projectiles = []; // active flying balls: { x, y, vx, vy, color, kind, isEcho }
+  let projectiles = []; // active flying balls: { x, y, vx, vy, color, kind, bounces }
   let particles = [];
   let floatingTexts = [];
   let toastTimer = null;
-  let chainDepth = 0;
   let isResolving = false;
 
   /* ---------------- Persistence ---------------- */
@@ -162,6 +169,8 @@
         score: state.score,
         bestScore: state.bestScore,
         bestChain: state.bestChain,
+        streak: state.streak,
+        clutchCooldownShots: state.clutchCooldownShots,
         nextSlotAt: state.nextSlotAt,
         shotsLeftToDrop: state.shotsLeftToDrop,
         shieldLeft: state.shieldLeft,
@@ -184,7 +193,9 @@
       state.nextBall = s.nextBall || { color: 1, kind: 'normal' };
       state.score = Number(s.score) || 0;
       state.bestScore = Number(s.bestScore) || 0;
-      state.bestChain = Number(s.bestChain) || 1;
+      state.bestChain = Number(s.bestChain) || 0;
+      state.streak = Number(s.streak) || 0;
+      state.clutchCooldownShots = Number(s.clutchCooldownShots) || 0;
       state.nextSlotAt = Number(s.nextSlotAt) || SLOT_SCORE_STEP;
       state.shotsLeftToDrop = typeof s.shotsLeftToDrop === 'number' ? s.shotsLeftToDrop : DROP_EVERY;
       state.shieldLeft = Number(s.shieldLeft) || 0;
@@ -306,6 +317,9 @@
     state.currentBall = { color: randomActiveColor(), kind: 'normal' };
     state.nextBall = { color: randomActiveColor(), kind: 'normal' };
     state.score = 0;
+    state.bestChain = 0;
+    state.streak = 0;
+    state.clutchCooldownShots = 0;
     state.nextSlotAt = SLOT_SCORE_STEP;
     state.shotsLeftToDrop = DROP_EVERY;
     state.shieldLeft = 0;
@@ -327,6 +341,9 @@
       currentBall: { ...state.currentBall },
       nextBall: { ...state.nextBall },
       score: state.score,
+      bestChain: state.bestChain,
+      streak: state.streak,
+      clutchCooldownShots: state.clutchCooldownShots,
       nextSlotAt: state.nextSlotAt,
       shotsLeftToDrop: state.shotsLeftToDrop,
       shieldLeft: state.shieldLeft
@@ -342,6 +359,9 @@
     state.currentBall = snap.currentBall;
     state.nextBall = snap.nextBall;
     state.score = snap.score;
+    state.bestChain = snap.bestChain ?? state.bestChain;
+    state.streak = snap.streak ?? 0;
+    state.clutchCooldownShots = snap.clutchCooldownShots ?? 0;
     state.nextSlotAt = snap.nextSlotAt;
     state.shotsLeftToDrop = snap.shotsLeftToDrop;
     state.shieldLeft = snap.shieldLeft;
@@ -421,7 +441,6 @@
     state.currentBall = { ...state.nextBall };
     state.nextBall = { color: randomActiveColor(), kind: 'normal' };
 
-    chainDepth = 0;
     isResolving = true;
     sfx.shoot();
 
@@ -432,7 +451,7 @@
       vy: Math.sin(angle) * speed,
       color: ball.color,
       kind: ball.kind,
-      isEcho: false,
+      bounces: 0,
       precision: wasAimArmed
     });
 
@@ -440,9 +459,8 @@
   }
 
   function findBestSnapCell(px, py) {
-    // Ensure enough rows exist to snap below the bottom-most row (but never past DANGER_Y unless forced)
-    const maxSafeRow = Math.floor((DANGER_Y - TOP_Y) / ROW_H);
-    const neededRows = Math.min(maxSafeRow + 1, Math.max(state.rows.length + 1, 1));
+    // Ensure at least one empty row below the bottom-most row so balls can snap naturally
+    const neededRows = Math.max(state.rows.length + 1, 1);
     while (state.rows.length < neededRows) {
       const prevOffset = state.rows.length > 0 ? state.rows[state.rows.length - 1].offset : 1;
       state.rows.push({ offset: prevOffset === 0 ? 1 : 0, cells: Array(prevOffset === 0 ? 9 : 10).fill(null) });
@@ -452,10 +470,6 @@
     let bestDist = Infinity;
 
     for (let r = 0; r < state.rows.length; r++) {
-      const pY = TOP_Y + r * ROW_H;
-      // Rule: Cannot kill yourself by throwing below DANGER_Y!
-      if (pY >= DANGER_Y - 4) continue;
-
       for (let c = 0; c < colsInRow(r); c++) {
         if (state.rows[r].cells[c] !== null) continue;
         // Must touch ceiling (r === 0) or at least one existing bubble
@@ -473,14 +487,24 @@
     return best;
   }
 
-  /* ---------------- Match-3+, Floating Drop & Echo Ball ---------------- */
+  function isNearDangerZone() {
+    for (let r = 0; r < state.rows.length; r++) {
+      const y = TOP_Y + r * ROW_H;
+      if (y + R >= DANGER_Y - ROW_H * 2 && state.rows[r].cells.some(c => c !== null)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /* ---------------- Match-3+, Floating Drop & Skill Bonuses ---------------- */
   function resolveSnap(r, c, ball) {
+    const wasNearDanger = isNearDangerZone();
     state.rows[r].cells[c] = { color: ball.color, kind: ball.kind };
     const snapPos = cellPos(r, c);
     sfx.stick();
 
     let clearedCells = [];
-    let echoSpawnOrigin = null;
 
     if (ball.kind === 'bomb') {
       // Bomb clears hit cell + neighbors + 1 random extra direction
@@ -533,9 +557,11 @@
       }
     }
 
+    let skipDropTick = false;
+
     if (clearedCells.length > 0) {
-      chainDepth += 1;
-      state.bestChain = Math.max(state.bestChain, chainDepth);
+      state.streak += 1;
+      state.bestChain = Math.max(state.bestChain, state.streak);
 
       let sumX = 0;
       let sumY = 0;
@@ -558,53 +584,68 @@
         state.rows[fr].cells[fc] = null;
       }
 
-      const totalPopped = clearedCells.length + floating.length;
-      const pts = totalPopped * 25 * chainDepth + (floating.length * 15);
-      addScore(pts);
+      trimEmptyBottomRows();
 
-      sfx.pop(clearedCells.length + chainDepth);
+      const isBankShot = (ball.bounces || 0) >= 1;
+      const bankMult = isBankShot ? 1.5 : 1;
+      const streakMult = Math.min(2.0, 1.0 + (state.streak - 1) * 0.2);
+      const isAvalanche = floating.length >= 3;
+      if (isAvalanche) skipDropTick = true;
+
+      const totalPopped = clearedCells.length + floating.length;
+      const floatBonus = floating.length * (isAvalanche ? 25 : 15);
+      let pts = Math.round((totalPopped * 25 + floatBonus) * bankMult * streakMult);
+
+      const isClutchSave = state.clutchCooldownShots <= 0 && wasNearDanger && !isNearDangerZone();
+      if (isClutchSave) {
+        pts += 100;
+        state.shieldLeft += 2;
+        state.clutchCooldownShots = 8;
+      }
+
+      addScore(pts);
+      sfx.pop(clearedCells.length + Math.min(state.streak, 5));
+
       const cx = sumX / clearedCells.length;
       const cy = sumY / clearedCells.length;
-      addFloatingText(cx, cy, chainDepth > 1 ? `連鎖 ×${chainDepth} +${pts}` : `+${pts}`, '#D9534F');
+      const tags = [];
+      if (isBankShot) tags.push('彈壁 ×1.5');
+      if (state.streak >= 2) tags.push(`${state.streak} 連擊 ×${streakMult.toFixed(1)}`);
+      if (isAvalanche) tags.push(`雪崩 ${floating.length} 顆`);
+      if (isClutchSave) tags.push('絕境救場');
 
-      // 4+ match triggers Echo Shot! (5+ spawns 2 Echo Balls)
-      if (clearedCells.length >= 4 && countBubbles() > 0 && chainDepth < 4) {
-        echoSpawnOrigin = {
-          x: cx,
-          y: cy,
-          color: ball.kind === 'wild' ? randomActiveColor() : ball.color,
-          count: clearedCells.length >= 5 ? 2 : 1
-        };
+      addFloatingText(cx, cy, tags.length > 0 ? `${tags[0]} +${pts}` : `+${pts}`, '#D9534F');
+
+      // Every 4 consecutive hits grants a minor utility item (Aim or Undo)
+      let streakRewardMsg = '';
+      if (state.streak % 4 === 0) {
+        if (Math.random() < 0.5) {
+          state.items.aim += 1;
+          streakRewardMsg = '🔥 4 連擊！獲得 🎯 穩準 +1';
+        } else {
+          state.items.undo += 1;
+          streakRewardMsg = '🔥 4 連擊！獲得 ↩️ 撤回 +1';
+        }
+        sfx.echo();
       }
+
+      if (isClutchSave) {
+        sfx.echo();
+        showToast('❄️ 絕境救場！緊急凍結 2 發 ＋100 分！', 2200);
+      } else if (streakRewardMsg) {
+        showToast(streakRewardMsg, 2000);
+      } else if (isAvalanche) {
+        showToast(`🪨 切根雪崩！掉落 ${floating.length} 顆，本發不扣降排！`, 1900);
+      } else if (isBankShot) {
+        showToast(`🎯 彈壁神射！得分 ×1.5（+${pts}）`, 1600);
+      }
+    } else {
+      state.streak = 0;
+      trimEmptyBottomRows();
     }
 
-    trimEmptyBottomRows();
-
-    if (echoSpawnOrigin) {
-      sfx.echo();
-      showToast(`✨ ${clearedCells.length} 消！噴出 ${echoSpawnOrigin.count} 顆回聲彈！`, 1900);
-      addFloatingText(echoSpawnOrigin.x, echoSpawnOrigin.y - 14, '✨ 回聲彈發動！', '#D98A1A');
-      spawnBurst(echoSpawnOrigin.x, echoSpawnOrigin.y, '#F5C75D', 12);
-      const angles = echoSpawnOrigin.count === 2
-        ? [-Math.PI / 2 - 0.52, -Math.PI / 2 + 0.52]
-        : [-Math.PI / 2 + (Math.random() < 0.5 ? -0.45 : 0.45)];
-      for (const echoAngle of angles) {
-        projectiles.push({
-          x: echoSpawnOrigin.x,
-          y: Math.max(TOP_Y + R, echoSpawnOrigin.y),
-          vx: Math.cos(echoAngle) * 8.8,
-          vy: Math.sin(echoAngle) * 8.8,
-          color: echoSpawnOrigin.color,
-          kind: 'normal',
-          isEcho: true
-        });
-      }
-      return;
-    }
-
-    // Finish turn (no more echo projectiles)
     if (projectiles.length === 0) {
-      finishTurn();
+      finishTurn({ skipDropTick });
     }
   }
 
@@ -647,9 +688,23 @@
     if (state.score > state.bestScore) state.bestScore = state.score;
   }
 
-  function finishTurn() {
+  function checkDangerLineGameOver() {
+    for (let r = 0; r < state.rows.length; r++) {
+      const y = TOP_Y + r * ROW_H;
+      if (y + R >= DANGER_Y && state.rows[r].cells.some(c => c !== null)) {
+        state.isGameOver = true;
+        sfx.lose();
+        showGameOver();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function finishTurn(turnMeta = {}) {
     isResolving = false;
     trimEmptyBottomRows();
+    if (state.clutchCooldownShots > 0) state.clutchCooldownShots -= 1;
 
     // 1. Check All-Clear -> Trigger Slot Machine!
     if (countBubbles() === 0) {
@@ -663,36 +718,38 @@
       return;
     }
 
-    // 2. Check Score Milestone -> Trigger Slot Machine!
-    if (state.score >= state.nextSlotAt) {
-      state.nextSlotAt += SLOT_SCORE_STEP;
+    // 2. Check Danger Line Game Over after shot settles
+    if (checkDangerLineGameOver()) {
       updateHUD();
       saveState();
-      openSlotMachine(`⭐ 突破 ${(state.nextSlotAt - SLOT_SCORE_STEP).toLocaleString('en-US')} 分！`);
       return;
     }
 
-    // 3. Handle Ceiling Drop / Shield
-    if (state.shieldLeft > 0) {
-      state.shieldLeft -= 1;
-    } else {
-      state.shotsLeftToDrop -= 1;
-      if (state.shotsLeftToDrop <= 0) {
-        state.shotsLeftToDrop = DROP_EVERY;
-        dropNewTopRow();
+    // 3. Check Score Milestone -> Trigger Slot Machine!
+    if (state.score >= state.nextSlotAt) {
+      const hitThreshold = state.nextSlotAt;
+      state.nextSlotAt += getSlotStepForScore(hitThreshold);
+      updateHUD();
+      saveState();
+      openSlotMachine(`⭐ 突破 ${hitThreshold.toLocaleString('en-US')} 分！`);
+      return;
+    }
+
+    // 4. Handle Ceiling Drop / Freeze (skip if Avalanche triggered)
+    if (!turnMeta.skipDropTick) {
+      if (state.shieldLeft > 0) {
+        state.shieldLeft -= 1;
+      } else {
+        state.shotsLeftToDrop -= 1;
+        if (state.shotsLeftToDrop <= 0) {
+          state.shotsLeftToDrop = DROP_EVERY;
+          dropNewTopRow();
+        }
       }
     }
 
-    // 4. Check Danger Line Game Over (only after ceiling drop!)
-    for (let r = 0; r < state.rows.length; r++) {
-      const y = TOP_Y + r * ROW_H;
-      if (y >= DANGER_Y && state.rows[r].cells.some(c => c !== null)) {
-        state.isGameOver = true;
-        sfx.lose();
-        showGameOver();
-        break;
-      }
-    }
+    // 5. Check Danger Line Game Over after ceiling drop
+    checkDangerLineGameOver();
 
     updateHUD();
     saveState();
@@ -851,7 +908,7 @@
     if (state.shieldLeft > 0) {
       el.dropCard.classList.add('is-shield');
       el.dropCard.classList.remove('is-urgent');
-      el.dropLabel.textContent = '護盾保護';
+      el.dropLabel.textContent = '凍結降排';
       el.dropVal.textContent = `${state.shieldLeft} 發`;
     } else {
       el.dropCard.classList.remove('is-shield');
@@ -965,10 +1022,12 @@
         if (p.x <= R + 4) {
           p.x = R + 4;
           p.vx = Math.abs(p.vx);
+          p.bounces = (p.bounces || 0) + 1;
           sfx.bounce();
         } else if (p.x >= W - R - 4) {
           p.x = W - R - 4;
           p.vx = -Math.abs(p.vx);
+          p.bounces = (p.bounces || 0) + 1;
           sfx.bounce();
         }
 
@@ -990,7 +1049,7 @@
           projectiles.splice(i, 1);
           const snap = findBestSnapCell(p.x, p.y);
           if (snap) {
-            resolveSnap(snap.r, snap.c, { color: p.color, kind: p.kind });
+            resolveSnap(snap.r, snap.c, { color: p.color, kind: p.kind, bounces: p.bounces || 0 });
           } else {
             showToast('無安全落點，已安全回收！');
             finishTurn();
@@ -1087,18 +1146,7 @@
 
     // Flying projectiles
     for (const p of projectiles) {
-      if (p.isEcho) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, R * 1.18, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(245, 199, 93, 0.42)';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#E09A1A';
-        ctx.stroke();
-        ctx.restore();
-      }
-      drawBubble(p.x, p.y, p.color, p.kind, p.isEcho ? R * 0.84 : R);
+      drawBubble(p.x, p.y, p.color, p.kind, R);
     }
 
     // Particles

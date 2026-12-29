@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>搖擺回聲彈 — 離線 PWA 手遊</title>
-  <meta name="description" content="準心規律搖晃、輕點發射！4消噴出回聲彈連鎖消除，版面全清或達標分數抽三軸進階老虎機。" />
+  <meta name="description" content="準心規律搖晃、輕點發射！彈壁反彈、切根雪崩、連擊加乘與絕境救場，版面全清或達標分數抽三軸進階老虎機。" />
   <meta name="theme-color" content="#FCF7EC" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -28,7 +28,7 @@
         </a>
         <div class="title-block">
           <h1>搖擺回聲彈</h1>
-          <span class="sub-tag">不丟就不會降・4 消噴回聲彈</span>
+          <span class="sub-tag">不丟就不會降・彈壁＆連擊加分</span>
         </div>
       </div>
 
@@ -72,7 +72,7 @@
       </div>
       <div class="hud-card hud-slot">
         <span class="hud-label">距老虎機</span>
-        <strong id="slot-goal-val" class="hud-val">1,200</strong>
+        <strong id="slot-goal-val" class="hud-val">2,000</strong>
       </div>
       <div class="hud-card hud-drop" id="drop-card">
         <span class="hud-label" id="drop-label">降排倒數</span>
@@ -83,7 +83,7 @@
     <!-- Canvas Playfield -->
     <main class="stage-wrap">
       <canvas id="game-canvas" width="380" height="500" aria-label="搖擺回聲彈遊戲畫布"></canvas>
-      <div id="toast-banner" class="toast-banner" hidden>4 消回聲！</div>
+      <div id="toast-banner" class="toast-banner" hidden>彈壁神射！</div>
     </main>
 
     <!-- Bottom Controls: Swap + Active Boosters -->
@@ -163,10 +163,10 @@
     <div class="modal-card">
       <div class="slot-badge">本局結束</div>
       <h2 id="over-title">泡泡碰到警戒線了</h2>
-      <p class="slot-sub">隨時都可以再來一局，試著多湊 4 消噴出回聲彈吧！</p>
+      <p class="slot-sub">隨時都可以再來一局，試著用彈壁反彈與切根雪崩衝高分吧！</p>
       <div class="over-stats">
         <div class="over-stat"><span>本局分數</span><strong id="over-score">0</strong></div>
-        <div class="over-stat"><span>最高連鎖</span><strong id="over-chain">1</strong></div>
+        <div class="over-stat"><span>最高連擊</span><strong id="over-chain">0</strong></div>
         <div class="over-stat"><span>最高紀錄</span><strong id="over-best">0</strong></div>
       </div>
       <button id="btn-over-restart" class="slot-stop-btn" type="button">再玩一局</button>
@@ -179,9 +179,9 @@
       <h2 id="help-title">搖擺回聲彈・怎麼玩</h2>
       <ul class="help-list">
         <li><strong>輕點畫布就發射</strong>：準心會規律左右晃動，看準角度直接點一下射出（不點就永遠不會下降）。</li>
-        <li><strong>4 消噴出回聲彈</strong>：單發消掉 <strong>4 顆以上</strong>，爆破點會再往上反彈 1 顆同色小彈，有機會接出二段連鎖！</li>
-        <li><strong>每 5 發降 1 排</strong>：盤面採用 <strong>4 色</strong>設計，消得順就能一路清光！</li>
-        <li><strong>三軸老虎機</strong>：<strong>版面全清</strong>或每達指定分數都會觸發；第 1 軸慢、第 2 軸中、第 3 軸極限手速！3 個一樣拿<strong>強化大獎</strong>、2 個一樣拿該獎勵、全不同也能拿分數累積下次抽獎。</li>
+        <li><strong>技巧加分機制</strong>：<strong>彈壁反彈</strong>得分 ×1.5；<strong>切根雪崩</strong>（浮空掉落 ≥ 3 顆）額外加分且本發不扣降排；<strong>連續命中</strong>最高 ×2.0 倍率，每 4 連擊隨機送「穩準」或「撤回」+1；<strong>絕境救場</strong>壓線退回安全區觸發緊急凍結 2 發！</li>
+        <li><strong>每 5 發降 1 排</strong>：盤面採用 <strong>4 色</strong>設計，善用「換球」與反彈路線就能穩穩清盤。</li>
+        <li><strong>三軸老虎機</strong>：<strong>版面全清</strong>或達標分數（每 <strong>2,000</strong> 分；3 萬分後每 <strong>2,500</strong> 分；6 萬分後每 <strong>3,500</strong> 分）都會觸發！</li>
       </ul>
       <button id="btn-help-close" class="slot-stop-btn" type="button">開始遊玩</button>
     </div>
