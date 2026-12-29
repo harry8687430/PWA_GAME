@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pocket-gamebox-pwa-v16';
+const CACHE_NAME = 'pocket-gamebox-pwa-v17';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -42,6 +42,25 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  const isSameOrigin = url.origin === self.location.origin;
+
+  // Network-first for same-origin pages/scripts/styles so updates apply right away when online
+  if (isSameOrigin) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request).then((cached) => cached || caches.match('./index.html')))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(request).then((cached) => {
