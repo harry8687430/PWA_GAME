@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pocket-gamebox-pwa-v15';
+const CACHE_NAME = 'pocket-gamebox-pwa-v16';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -12,11 +12,6 @@ const STATIC_ASSETS = [
   './echo-pop/styles.css',
   './echo-pop/game.js',
   './echo-pop/icon-192.png',
-  './tuan-tactics/',
-  './tuan-tactics/index.html',
-  './tuan-tactics/styles.css',
-  './tuan-tactics/game.js',
-  './tuan-tactics/icon-192.png',
   './suyao/',
   './suyao/index.html',
   './suyao/styles.css',

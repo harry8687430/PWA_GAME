@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>口袋小遊盒 — 離線 PWA 手遊合輯</title>
-  <meta name="description" content="隨時打開、隨時中斷的離線 PWA 手遊合輯：包含《糰糰元素戰》與《數曜》。" />
+  <meta name="description" content="隨時打開、隨時中斷的離線 PWA 手遊合輯：包含《搖擺回聲彈》與《數曜》。" />
   <meta name="theme-color" content="#F7F1E5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -46,25 +46,7 @@
         </div>
       </a>
 
-      <!-- Game 2: 糰糰元素戰 -->
-      <a class="game-card card-tuan" href="./tuan-tactics/">
-        <div class="card-thumb">
-          <img src="./tuan-tactics/icon-192.png" alt="糰糰元素戰圖示" />
-        </div>
-        <div class="card-body">
-          <div class="card-top">
-            <h2>糰糰元素戰</h2>
-            <span class="tag-classic">元素戰棋</span>
-          </div>
-          <p class="card-desc">焰刺蝟、露蠑螈、霜海豹的輕量元素戰棋！5 關章節、三種元素反應、免費重置本回合。</p>
-          <div class="card-meta">
-            <span id="meta-tuan" class="meta-pill">準備出戰・第 1 / 5 關</span>
-            <span class="play-arrow">開始 →</span>
-          </div>
-        </div>
-      </a>
-
-      <!-- Game 3: 數曜 -->
+      <!-- Game 2: 數曜 -->
       <a class="game-card card-suyao" href="./suyao/">
         <div class="card-thumb">
           <img src="./icons/icon-192.png" alt="數曜圖示" />
@@ -92,26 +74,13 @@
     (() => {
       // Show live saved progress from localStorage
       try {
-        const echoRaw = localStorage.getItem('echo_pop_pwa_v1');
+        const echoRaw = localStorage.getItem('echo_pop_pwa_v2') || localStorage.getItem('echo_pop_pwa_v1');
         if (echoRaw) {
           const e = JSON.parse(echoRaw);
           const best = Number(e.bestScore) || 0;
           const chain = Number(e.bestChain) || 1;
           const el = document.getElementById('meta-echo');
           if (best > 0) el.textContent = `最高 ${best.toLocaleString('en-US')} 分・最大 ${chain} 連鎖`;
-        }
-      } catch (_) {}
-
-      try {
-        const tuanRaw = localStorage.getItem('tuan_tactics_state_v1');
-        if (tuanRaw) {
-          const t = JSON.parse(tuanRaw);
-          const cleared = Array.isArray(t.clearedStages) ? t.clearedStages.length : 0;
-          const cur = (Number(t.stageIndex) || 0) + 1;
-          const el = document.getElementById('meta-tuan');
-          el.textContent = cleared >= 5
-            ? `已全通關（5/5 關）`
-            : `進度：第 ${cur} / 5 關・已過 ${cleared} 關`;
         }
       } catch (_) {}
 

@@ -44,50 +44,357 @@
     { id: 'score',  ico: '💎', name: '加分', desc: '分數 +180',       megaDesc: '超級大獎！全道具 +1 ＆ +600 分' }
   ];
 
-  /* ---------------- Audio ---------------- */
-  class SoundFX {
+  /* ---------------- Audio (Space Ambient BGM + Juicy SFX) ---------------- */
+  class SoundEngine {
     constructor() {
       this.ctx = null;
-      this.muted = false;
+      this.master = null;
+      this.sfxGain = null;
+      this.bgmGain = null;
+      this.bgmFilter = null;
+      this.echoDelay = null;
+      this.noiseBuffer = null;
+
+      this.bgmEnabled = true;
+      this.sfxEnabled = true;
+      this.bgmRunning = false;
+      this.bgmTimer = null;
+      this.shimmerTimer = null;
+      this.chordStep = 0;
     }
+
+    initContext() {
+      if (this.ctx) return true;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      this.ctx = new AC();
+
+      // Master compressor so big chains & explosions stay warm and never clip
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -14;
+      comp.knee.value = 18;
+      comp.ratio.value = 4;
+      comp.attack.value = 0.005;
+      comp.release.value = 0.15;
+      comp.connect(this.ctx.destination);
+      this.master = comp;
+
+      // SFX bus
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.value = this.sfxEnabled ? 1.0 : 0.0;
+      this.sfxGain.connect(this.master);
+
+      // BGM bus (subtle space ambient)
+      this.bgmGain = this.ctx.createGain();
+      this.bgmGain.gain.value = 0.0;
+      this.bgmFilter = this.ctx.createBiquadFilter();
+      this.bgmFilter.type = 'lowpass';
+      this.bgmFilter.frequency.value = 520;
+      this.bgmFilter.Q.value = 0.7;
+      this.bgmFilter.connect(this.bgmGain);
+      this.bgmGain.connect(this.master);
+
+      // Soft space delay for shimmer & echo ball
+      this.echoDelay = this.ctx.createDelay(1.0);
+      this.echoDelay.delayTime.value = 0.34;
+      const fb = this.ctx.createGain();
+      fb.gain.value = 0.28;
+      const echoLp = this.ctx.createBiquadFilter();
+      echoLp.type = 'lowpass';
+      echoLp.frequency.value = 1400;
+      this.echoDelay.connect(echoLp);
+      echoLp.connect(fb);
+      fb.connect(this.echoDelay);
+      echoLp.connect(this.bgmGain);
+
+      // Pre-bake 0.5s white noise buffer for bomb whoosh
+      const len = Math.floor(this.ctx.sampleRate * 0.5);
+      this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      return true;
+    }
+
     unlock() {
-      if (this.muted) return;
-      if (!this.ctx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) this.ctx = new AC();
-      }
-      if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+      if (!this.bgmEnabled && !this.sfxEnabled) return;
+      if (!this.initContext()) return;
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().then(() => {
+          if (this.bgmEnabled) this.startBGM();
+        }).catch(() => {});
+      } else if (this.bgmEnabled && !this.bgmRunning) {
+        this.startBGM();
       }
     }
-    tone(f1, f2, dur = 0.09, type = 'triangle', gain = 0.07, delay = 0) {
-      if (this.muted || !this.ctx) return;
+
+    setSettings(bgmEnabled, sfxEnabled) {
+      this.bgmEnabled = bgmEnabled;
+      this.sfxEnabled = sfxEnabled;
+      if (this.ctx) {
+        const now = this.ctx.currentTime;
+        if (this.sfxGain) {
+          this.sfxGain.gain.setTargetAtTime(sfxEnabled ? 1.0 : 0.0, now, 0.02);
+        }
+        if (this.bgmGain) {
+          this.bgmGain.gain.setTargetAtTime(bgmEnabled ? 0.048 : 0.0, now, 0.25);
+        }
+      }
+      if (bgmEnabled) {
+        if (this.ctx && this.ctx.state === 'running') this.startBGM();
+      } else {
+        this.stopBGM();
+      }
+    }
+
+    pauseBGMForBackground() {
+      if (!this.ctx || !this.bgmGain) return;
+      this.bgmGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.12);
+    }
+
+    resumeBGMFromBackground() {
+      if (!this.ctx || !this.bgmGain) return;
+      if (this.bgmEnabled) {
+        if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        this.bgmGain.gain.setTargetAtTime(0.048, this.ctx.currentTime, 0.4);
+        if (!this.bgmRunning) this.startBGM();
+      }
+    }
+
+    startBGM() {
+      if (!this.ctx || !this.bgmEnabled || this.bgmRunning) return;
+      this.bgmRunning = true;
+      const now = this.ctx.currentTime;
+      this.bgmGain.gain.setTargetAtTime(0.048, now, 0.8);
+
+      const chords = [
+        [130.81, 196.00, 246.94, 293.66], // Cmaj9
+        [110.00, 164.81, 246.94, 293.66], // Am9
+        [174.61, 261.63, 329.63, 392.00], // Fmaj9
+        [196.00, 261.63, 293.66, 329.63]  // G6sus4
+      ];
+
+      const playPadChord = () => {
+        if (!this.bgmRunning || !this.bgmEnabled || !this.ctx || this.ctx.state !== 'running') return;
+        const chord = chords[this.chordStep % chords.length];
+        this.chordStep += 1;
+        const t = this.ctx.currentTime;
+        const dur = 6.6;
+
+        chord.forEach((freq, idx) => {
+          const osc1 = this.ctx.createOscillator();
+          const osc2 = this.ctx.createOscillator();
+          const vGain = this.ctx.createGain();
+          osc1.type = 'sine';
+          osc2.type = 'triangle';
+          osc1.frequency.setValueAtTime(freq, t);
+          osc2.frequency.setValueAtTime(freq * 1.003, t); // gentle cosmic detune
+
+          const peak = idx === 0 ? 0.24 : 0.14;
+          vGain.gain.setValueAtTime(0.0001, t);
+          vGain.gain.linearRampToValueAtTime(peak, t + 2.0);
+          vGain.gain.setValueAtTime(peak, t + dur - 2.4);
+          vGain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+          osc1.connect(vGain);
+          osc2.connect(vGain);
+          vGain.connect(this.bgmFilter);
+          osc1.start(t);
+          osc2.start(t);
+          osc1.stop(t + dur + 0.1);
+          osc2.stop(t + dur + 0.1);
+        });
+      };
+
+      const playStarShimmer = () => {
+        if (!this.bgmRunning || !this.bgmEnabled || !this.ctx || this.ctx.state !== 'running') return;
+        const notes = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1318.51];
+        const freq = notes[Math.floor(Math.random() * notes.length)];
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.11, t + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
+        osc.connect(g);
+        g.connect(this.bgmGain);
+        g.connect(this.echoDelay);
+        osc.start(t);
+        osc.stop(t + 2.5);
+      };
+
+      playPadChord();
+      this.bgmTimer = setInterval(playPadChord, 5400);
+      this.shimmerTimer = setInterval(() => {
+        if (Math.random() < 0.72) playStarShimmer();
+      }, 2800);
+    }
+
+    stopBGM() {
+      this.bgmRunning = false;
+      clearInterval(this.bgmTimer);
+      clearInterval(this.shimmerTimer);
+      this.bgmTimer = null;
+      this.shimmerTimer = null;
+      if (this.ctx && this.bgmGain) {
+        this.bgmGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.18);
+      }
+    }
+
+    tone(f1, f2, dur = 0.09, type = 'triangle', gain = 0.08, delay = 0) {
+      if (!this.sfxEnabled || !this.ctx || !this.sfxGain) return;
       const now = this.ctx.currentTime + delay;
       const o = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       o.type = type;
       o.frequency.setValueAtTime(f1, now);
-      if (f2) o.frequency.exponentialRampToValueAtTime(Math.max(45, f2), now + dur);
+      if (f2) o.frequency.exponentialRampToValueAtTime(Math.max(35, f2), now + dur);
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(gain, now + 0.01);
+      g.gain.linearRampToValueAtTime(gain, now + 0.008);
       g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       o.connect(g);
-      g.connect(this.ctx.destination);
+      g.connect(this.sfxGain);
       o.start(now);
       o.stop(now + dur + 0.02);
     }
-    shoot()  { this.tone(280, 520, 0.08, 'triangle', 0.065); }
-    bounce() { this.tone(420, 340, 0.045, 'sine', 0.04); }
-    stick()  { this.tone(220, 170, 0.06, 'sine', 0.05); }
-    pop(n)   { const f = 440 + Math.min(n, 6) * 55; this.tone(f, f * 1.35, 0.12, 'triangle', 0.08); }
-    echo()   { this.tone(660, 990, 0.14, 'sine', 0.08); this.tone(880, 1320, 0.14, 'triangle', 0.06, 0.05); }
-    bomb()   { this.tone(180, 55, 0.22, 'sawtooth', 0.09); }
-    slotTick(){ this.tone(540, 580, 0.03, 'sine', 0.035); }
-    slotStop(){ this.tone(620, 880, 0.09, 'triangle', 0.08); }
-    win()    { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, f * 1.03, 0.2, 'triangle', 0.08, i * 0.08)); }
-    lose()   { [350, 294, 220].forEach((f, i) => this.tone(f, f * 0.95, 0.22, 'sine', 0.06, i * 0.1)); }
+
+    shoot() {
+      // Crisp bouncy thwip + soft sub punch
+      this.tone(250, 560, 0.085, 'triangle', 0.09);
+      this.tone(140, 62, 0.065, 'sine', 0.08);
+    }
+
+    bounce() {
+      // Glassy water-drop wall tap
+      const jitter = (Math.random() - 0.5) * 36;
+      this.tone(480 + jitter, 350 + jitter, 0.05, 'sine', 0.055);
+      this.tone(960 + jitter, 720, 0.035, 'sine', 0.022);
+    }
+
+    stick() {
+      // Cushioned soft plop
+      this.tone(240, 150, 0.07, 'sine', 0.065);
+    }
+
+    pop(count = 3, chain = 1) {
+      // Ascending major pentatonic chime cascade (soothing & super rewarding!)
+      const scale = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.66, 1318.51, 1567.98];
+      const baseIdx = Math.min(scale.length - 3, Math.max(0, (chain - 1) * 2));
+      const notes = Math.min(6, Math.max(2, count));
+      for (let i = 0; i < notes; i++) {
+        const freq = scale[Math.min(scale.length - 1, baseIdx + i)];
+        const d = i * 0.034;
+        // Bubble pop + crystal chime harmonic
+        this.tone(freq * 0.85, freq * 1.15, 0.09, 'sine', 0.08, d);
+        this.tone(freq, freq * 1.01, 0.17, 'triangle', 0.06, d + 0.008);
+      }
+    }
+
+    dropFloating(count = 1) {
+      // Cascading marimba raindrop tumble
+      const scale = [783.99, 659.25, 587.33, 523.25, 659.25, 783.99, 1046.50];
+      const n = Math.min(7, Math.max(1, count));
+      for (let i = 0; i < n; i++) {
+        const freq = scale[i % scale.length];
+        this.tone(freq, freq * 1.12, 0.11, 'sine', 0.06, i * 0.038);
+      }
+    }
+
+    echo() {
+      // Joyful twin-bell cosmic burst
+      this.tone(523.25, 1046.5, 0.18, 'sine', 0.09);
+      this.tone(783.99, 1567.98, 0.2, 'triangle', 0.065, 0.045);
+      this.tone(1046.5, 1318.5, 0.18, 'sine', 0.045, 0.11);
+    }
+
+    bomb() {
+      if (!this.sfxEnabled || !this.ctx || !this.sfxGain) return;
+      // Punchy warm sub-boom + filtered noise whoosh + sparkle
+      this.tone(155, 38, 0.26, 'sine', 0.16);
+      this.tone(110, 46, 0.2, 'triangle', 0.1);
+      if (this.noiseBuffer) {
+        const now = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(1100, now);
+        lp.frequency.exponentialRampToValueAtTime(110, now + 0.28);
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(0.14, now);
+        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+        src.connect(lp);
+        lp.connect(ng);
+        ng.connect(this.sfxGain);
+        src.start(now);
+        src.stop(now + 0.3);
+      }
+      this.tone(880, 1320, 0.14, 'sine', 0.045, 0.08);
+    }
+
+    wild() {
+      [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((f, i) => {
+        this.tone(f, f * 1.02, 0.14, 'sine', 0.065, i * 0.032);
+      });
+    }
+
+    aim() {
+      this.tone(880, 880, 0.08, 'sine', 0.07);
+      this.tone(1318.5, 1318.5, 0.14, 'sine', 0.075, 0.055);
+    }
+
+    bombArm() {
+      this.tone(220, 330, 0.1, 'triangle', 0.08);
+      this.tone(440, 520, 0.08, 'sine', 0.05, 0.04);
+    }
+
+    swap() {
+      this.tone(392, 523.25, 0.07, 'triangle', 0.065);
+    }
+
+    undo() {
+      this.tone(523.25, 349.23, 0.09, 'triangle', 0.065);
+    }
+
+    rowDrop() {
+      this.tone(165, 92, 0.14, 'triangle', 0.07);
+    }
+
+    slotTick(reelIdx = 0) {
+      const base = 520 + reelIdx * 115;
+      this.tone(base, base * 1.06, 0.028, 'sine', 0.04);
+    }
+
+    slotStop(reelIdx = 0) {
+      const notes = [523.25, 659.25, 783.99];
+      const f = notes[reelIdx % 3];
+      this.tone(f * 0.75, f, 0.09, 'triangle', 0.095);
+      this.tone(f * 2, f * 2, 0.14, 'sine', 0.045, 0.02);
+    }
+
+    win() {
+      [523.25, 659.25, 783.99, 1046.50].forEach((f, i) => {
+        this.tone(f, f * 1.02, 0.22, 'triangle', 0.085, i * 0.075);
+      });
+    }
+
+    megaWin() {
+      [523.25, 659.25, 783.99, 987.77, 1046.50, 1318.51, 1567.98].forEach((f, i) => {
+        this.tone(f, f * 1.02, 0.26, 'sine', 0.085, i * 0.06);
+        this.tone(f, f, 0.22, 'triangle', 0.045, i * 0.06);
+      });
+    }
+
+    lose() {
+      [329.63, 293.66, 261.63, 220.00].forEach((f, i) => {
+        this.tone(f, f * 0.96, 0.24, 'sine', 0.065, i * 0.11);
+      });
+    }
   }
-  const sfx = new SoundFX();
+  const sfx = new SoundEngine();
 
   /* ---------------- DOM ---------------- */
   const el = {
@@ -109,9 +416,11 @@
     cntUndo: document.getElementById('cnt-undo'),
     cntWild: document.getElementById('cnt-wild'),
     cntBomb: document.getElementById('cnt-bomb'),
-    btnSound: document.getElementById('btn-sound'),
-    iconSoundOn: document.getElementById('icon-sound-on'),
-    iconSoundOff: document.getElementById('icon-sound-off'),
+    btnSettings: document.getElementById('btn-settings'),
+    settingsModal: document.getElementById('settings-modal'),
+    toggleBgm: document.getElementById('toggle-bgm'),
+    toggleSfx: document.getElementById('toggle-sfx'),
+    btnSettingsClose: document.getElementById('btn-settings-close'),
     btnHelp: document.getElementById('btn-help'),
     btnRestart: document.getElementById('btn-restart'),
     slotModal: document.getElementById('slot-modal'),
@@ -148,7 +457,8 @@
     shieldLeft: 0,
     aimArmed: false,
     items: { aim: 1, undo: 1, wild: 0, bomb: 0 },
-    muted: false,
+    bgmEnabled: true,
+    sfxEnabled: true,
     isGameOver: false,
     history: []
   };
@@ -178,7 +488,8 @@
         shotsLeftToDrop: state.shotsLeftToDrop,
         shieldLeft: state.shieldLeft,
         items: state.items,
-        muted: state.muted,
+        bgmEnabled: state.bgmEnabled,
+        sfxEnabled: state.sfxEnabled,
         isGameOver: state.isGameOver
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -204,7 +515,10 @@
       state.shotsLeftToDrop = typeof s.shotsLeftToDrop === 'number' ? s.shotsLeftToDrop : DROP_EVERY;
       state.shieldLeft = Number(s.shieldLeft) || 0;
       if (s.items) state.items = { ...state.items, ...s.items };
-      state.muted = Boolean(s.muted);
+      if (typeof s.bgmEnabled === 'boolean') state.bgmEnabled = s.bgmEnabled;
+      else if (typeof s.muted === 'boolean') state.bgmEnabled = !s.muted;
+      if (typeof s.sfxEnabled === 'boolean') state.sfxEnabled = s.sfxEnabled;
+      else if (typeof s.muted === 'boolean') state.sfxEnabled = !s.muted;
       state.isGameOver = Boolean(s.isGameOver);
       state.history = [];
       return true;
@@ -374,7 +688,7 @@
     state.shieldLeft = snap.shieldLeft;
     state.items.undo -= 1;
     state.aimArmed = false;
-    sfx.bounce();
+    sfx.undo();
     showToast('已撤回上一發');
     updateHUD();
     saveState();
@@ -435,7 +749,7 @@
 
   /* ---------------- Shooting & Snapping ---------------- */
   function fireShot() {
-    if (isResolving || state.isGameOver || !el.slotModal.hidden || !el.helpModal.hidden) return;
+    if (isResolving || state.isGameOver || !el.slotModal.hidden || !el.helpModal.hidden || !el.settingsModal.hidden) return;
     const angle = getAimAngle();
     sfx.unlock();
     pushUndo();
@@ -611,8 +925,10 @@
       }
 
       addScore(pts);
-      sfx.pop(clearedCells.length + Math.min(state.streak, 5));
-
+      sfx.pop(clearedCells.length, chainDepth + Math.min(state.streak, 4));
+      if (floating.length > 0) {
+        setTimeout(() => sfx.dropFloating(floating.length), 110);
+      }
       const cx = sumX / clearedCells.length;
       const cy = sumY / clearedCells.length;
       const tags = [];
@@ -767,6 +1083,7 @@
     const newOffset = firstOffset === 0 ? 1 : 0;
     state.rows.unshift(makeRow(newOffset));
     trimEmptyBottomRows();
+    sfx.rowDrop();
     showToast('上方降下 1 排新泡泡！', 1400);
   }
 
@@ -877,7 +1194,7 @@
         slotState.pos[i] += (1000 / slotState.speedsMs[i]) * dt;
         const nextStep = Math.floor(slotState.pos[i]);
         if (nextStep !== prevStep && i === slotState.currentReel) {
-          sfx.slotTick();
+          sfx.slotTick(i);
         }
         if (slotState.pos[i] >= N) {
           slotState.pos[i] %= N;
@@ -920,7 +1237,7 @@
     slotState.snapFrom[r] = slotState.pos[r];
     slotState.snapTo[r] = nearest;
     slotState.snapT[r] = 0;
-    sfx.slotStop();
+    sfx.slotStop(r);
 
     const box = document.getElementById(`reel-${r}`);
     box.classList.remove('is-spinning');
@@ -967,7 +1284,7 @@
     if (s0.id === s1.id && s1.id === s2.id) {
       // 3-of-a-kind!
       grantReward(s0.id, true);
-      sfx.win();
+      sfx.megaWin();
       el.slotResultTitle.textContent = `🎊 三個「${s0.name}」連線！`;
       el.slotResultDesc.textContent = s0.megaDesc;
     } else if (s0.id === s1.id || s0.id === s2.id || s1.id === s2.id) {
@@ -980,7 +1297,7 @@
     } else {
       // All different -> small consolation score
       addScore(120);
-      sfx.pop(2);
+      sfx.pop(2, 1);
       el.slotResultTitle.textContent = '差一點點！三個不同';
       el.slotResultDesc.textContent = '安慰獎 +120 分（累積達標可再抽老虎機）';
     }
@@ -1035,9 +1352,10 @@
     el.itemWild.disabled = state.items.wild <= 0 || state.currentBall.kind === 'wild' || state.isGameOver;
     el.itemBomb.disabled = state.items.bomb <= 0 || state.currentBall.kind === 'bomb' || state.isGameOver;
 
-    sfx.muted = state.muted;
-    el.iconSoundOn.hidden = state.muted;
-    el.iconSoundOff.hidden = !state.muted;
+    sfx.setSettings(state.bgmEnabled, state.sfxEnabled);
+    el.toggleBgm.checked = state.bgmEnabled;
+    el.toggleSfx.checked = state.sfxEnabled;
+    el.btnSettings.classList.toggle('is-all-muted', !state.bgmEnabled && !state.sfxEnabled);
   }
 
   /* ---------------- Canvas Drawing ---------------- */
@@ -1182,7 +1500,7 @@
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
 
-    if (!isResolving && !state.isGameOver && el.slotModal.hidden && el.helpModal.hidden) {
+    if (!isResolving && !state.isGameOver && el.slotModal.hidden && el.helpModal.hidden && el.settingsModal.hidden) {
       aimTime += dt;
     }
 
@@ -1289,7 +1607,7 @@
       const tmp = { ...state.currentBall };
       state.currentBall = { ...state.nextBall };
       state.nextBall = tmp;
-      sfx.bounce();
+      sfx.swap();
       updateHUD();
       saveState();
     });
@@ -1299,7 +1617,7 @@
       if (isResolving || state.isGameOver || state.items.aim <= 0 || state.aimArmed) return;
       state.items.aim -= 1;
       state.aimArmed = true;
-      sfx.echo();
+      sfx.aim();
       showToast('🎯 已啟動穩準瞄準器！');
       updateHUD();
       saveState();
@@ -1312,7 +1630,7 @@
       if (isResolving || state.isGameOver || state.items.wild <= 0 || state.currentBall.kind === 'wild') return;
       state.items.wild -= 1;
       state.currentBall.kind = 'wild';
-      sfx.echo();
+      sfx.wild();
       showToast('🌈 已裝填萬能百搭球！');
       updateHUD();
       saveState();
@@ -1323,7 +1641,7 @@
       if (isResolving || state.isGameOver || state.items.bomb <= 0 || state.currentBall.kind === 'bomb') return;
       state.items.bomb -= 1;
       state.currentBall.kind = 'bomb';
-      sfx.echo();
+      sfx.bombArm();
       showToast('💣 已裝填爆破球！');
       updateHUD();
       saveState();
@@ -1334,11 +1652,40 @@
       handleSlotStop();
     });
 
-    el.btnSound.addEventListener('click', () => {
-      state.muted = !state.muted;
-      if (!state.muted) sfx.unlock();
+    el.btnSettings.addEventListener('click', () => {
+      sfx.unlock();
+      el.settingsModal.hidden = false;
+    });
+    el.btnSettingsClose.addEventListener('click', () => {
+      el.settingsModal.hidden = true;
+    });
+    el.settingsModal.addEventListener('click', (e) => {
+      if (e.target === el.settingsModal) el.settingsModal.hidden = true;
+    });
+
+    el.toggleBgm.addEventListener('change', () => {
+      state.bgmEnabled = el.toggleBgm.checked;
       updateHUD();
+      if (state.bgmEnabled) sfx.unlock();
       saveState();
+    });
+
+    el.toggleSfx.addEventListener('change', () => {
+      state.sfxEnabled = el.toggleSfx.checked;
+      updateHUD();
+      if (state.sfxEnabled) {
+        sfx.unlock();
+        sfx.swap();
+      }
+      saveState();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        sfx.pauseBGMForBackground();
+      } else {
+        sfx.resumeBGMFromBackground();
+      }
     });
 
     el.btnHelp.addEventListener('click', () => {

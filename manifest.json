@@ -1,7 +1,7 @@
 {
   "name": "口袋小遊盒 — 離線 PWA 手遊合輯",
   "short_name": "口袋小遊盒",
-  "description": "收錄《糰糰元素戰》與《數曜》，適合碎片時間與長途候機的離線 PWA 手遊合輯。",
+  "description": "收錄《搖擺回聲彈》與《數曜》，適合碎片時間與長途候機的離線 PWA 手遊合輯。",
   "lang": "zh-Hant",
   "start_url": "./index.html",
   "scope": "./",
