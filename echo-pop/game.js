@@ -511,6 +511,14 @@
   let projectiles = []; // active flying balls: { x, y, vx, vy, color, kind, bounces }
   let particles = [];
   let floatingTexts = [];
+  let rings = [];
+  let suckingBalls = [];
+  let fallingBalls = [];
+  let shootingStars = [];
+  let nextShootingStarIn = 5;
+  let shakeTime = 0;
+  let shakeMag = 0;
+  let launcherPop = 1;
   let toastTimer = null;
   let isResolving = false;
 
@@ -843,7 +851,19 @@
     state.nextBall = { color: randomActiveColor(), kind: 'normal' };
 
     isResolving = true;
+    launcherPop = 0.62;
     sfx.shoot();
+
+    rings.push({
+      x: LAUNCH_X,
+      y: LAUNCH_Y,
+      r: R * 0.65,
+      maxR: R * 2.25,
+      color: ball.kind === 'bomb' ? '#FF7A45' : '#38BDF8',
+      life: 1.0,
+      lineWidth: 2.5,
+      inward: false
+    });
 
     projectiles.push({
       x: LAUNCH_X,
@@ -853,6 +873,7 @@
       color: ball.color,
       kind: ball.kind,
       bounces: 0,
+      trailTick: 0,
       precision: wasAimArmed
     });
 
@@ -973,16 +994,41 @@
         if (dCell) {
           const dPos = cellPos(dr, dc);
           const col = COLORS[dCell.color] ? COLORS[dCell.color].fill : '#C084FC';
-          spawnImplosion(dPos.x, dPos.y, bhPos.x, bhPos.y, col, 4);
+          spawnImplosion(dPos.x, dPos.y, bhPos.x, bhPos.y, col, 3);
+          if (dCell.kind !== 'blackhole') {
+            suckingBalls.push({
+              x: dPos.x,
+              y: dPos.y,
+              fromX: dPos.x,
+              fromY: dPos.y,
+              toX: bhPos.x,
+              toY: bhPos.y,
+              color: dCell.color,
+              kind: dCell.kind,
+              life: 1.0
+            });
+          }
         }
       }
 
+      rings.push({
+        x: bhPos.x,
+        y: bhPos.y,
+        r: R * 4.4,
+        maxR: 4,
+        color: '#C084FC',
+        life: 1.0,
+        lineWidth: 3.2,
+        inward: true
+      });
       spawnBurst(bhPos.x, bhPos.y, '#A855F7', 12);
       addFloatingText(bhPos.x, bhPos.y - 10, '黑洞吞噬！', '#E879F9');
     }
 
     if (triggeredBHs.size > 0) {
       sfx.blackhole();
+      shakeTime = 0.22;
+      shakeMag = 3;
     }
     return { triggered: triggeredBHs.size > 0, devouredCount };
   }
@@ -1010,6 +1056,12 @@
         }
       }
       sfx.bomb();
+      shakeTime = 0.16;
+      shakeMag = 2.5;
+      rings.push(
+        { x: snapPos.x, y: snapPos.y, r: R * 0.5, maxR: R * 3.5, color: '#FF7A45', life: 1.0, lineWidth: 3, inward: false },
+        { x: snapPos.x, y: snapPos.y, r: R * 0.3, maxR: R * 2.4, color: '#FFD147', life: 0.9, lineWidth: 2.2, inward: false }
+      );
       addFloatingText(snapPos.x, snapPos.y, '隕石衝擊！', '#FF7A45');
     } else {
       // Normal or Wildcard match (blackhole cannot match by color)
@@ -1066,12 +1118,20 @@
         state.rows[cr].cells[cc] = null;
       }
 
-      // Drop disconnected floating bubbles
+      // Drop disconnected floating bubbles with falling animation
       const floating = findFloatingCells();
       for (const [fr, fc] of floating) {
         const cell = state.rows[fr].cells[fc];
         const p = cellPos(fr, fc);
-        spawnBurst(p.x, p.y, COLORS[cell.color] ? COLORS[cell.color].fill : '#94A3B8', 5);
+        fallingBalls.push({
+          x: p.x,
+          y: p.y,
+          vx: (Math.random() - 0.5) * 1.4,
+          vy: -0.6 - Math.random() * 0.8,
+          color: cell.color,
+          kind: cell.kind,
+          life: 1.0
+        });
         state.rows[fr].cells[fc] = null;
       }
 
@@ -1101,6 +1161,11 @@
       }
       const cx = sumX / clearedCells.length;
       const cy = sumY / clearedCells.length;
+
+      if (ball.kind !== 'bomb' && !bhRes.triggered) {
+        const ringColor = COLORS[ball.color] ? COLORS[ball.color].fill : '#38BDF8';
+        rings.push({ x: cx, y: cy, r: R * 0.7, maxR: R * 2.8, color: ringColor, life: 0.9, lineWidth: 2.2, inward: false });
+      }
       const tags = [];
       if (isBankShot) tags.push('彈壁 ×1.5');
       if (state.streak >= 2) tags.push(`${state.streak} 連擊 ×${streakMult.toFixed(1)}`);
@@ -1460,29 +1525,32 @@
     const s0 = SLOT_SYMBOLS[slotState.indices[0]];
     const s1 = SLOT_SYMBOLS[slotState.indices[1]];
     const s2 = SLOT_SYMBOLS[slotState.indices[2]];
+    const slotCard = el.slotModal.querySelector('.slot-card');
 
     el.slotResultBox.hidden = false;
-    el.btnSlotStop.textContent = '收下獎勵繼續玩！';
+    el.btnSlotStop.textContent = '收下補給繼續航行！';
+    if (slotCard) slotCard.classList.remove('is-mega-win');
 
     if (s0.id === s1.id && s1.id === s2.id) {
       // 3-of-a-kind!
       grantReward(s0.id, true);
       sfx.megaWin();
-      el.slotResultTitle.textContent = `🎊 三個「${s0.name}」連線！`;
+      if (slotCard) slotCard.classList.add('is-mega-win');
+      el.slotResultTitle.textContent = `三個「${s0.name}」量子共振！`;
       el.slotResultDesc.textContent = s0.megaDesc;
     } else if (s0.id === s1.id || s0.id === s2.id || s1.id === s2.id) {
       // 2-of-a-kind!
       const match = s0.id === s1.id || s0.id === s2.id ? s0 : s1;
       grantReward(match.id, false);
       sfx.win();
-      el.slotResultTitle.textContent = `✨ 兩個「${match.name}」中獎！`;
+      el.slotResultTitle.textContent = `兩個「${match.name}」補給成功！`;
       el.slotResultDesc.textContent = `獲得：${match.desc}`;
     } else {
       // All different -> small consolation score
       addScore(120);
       sfx.pop(2, 1);
-      el.slotResultTitle.textContent = '差一點點！三個不同';
-      el.slotResultDesc.textContent = '安慰獎 +120 分（累積達標可再抽老虎機）';
+      el.slotResultTitle.textContent = '能量未同步！三個不同';
+      el.slotResultDesc.textContent = '星塵補給 +120 分（累積達標可再抽補給艙）';
     }
     updateHUD();
     saveState();
@@ -1519,13 +1587,17 @@
     if (state.pendingBlackHole) {
       el.streakPill.hidden = false;
       el.streakPill.classList.add('is-ready');
+      el.streakPill.classList.remove('is-almost');
       el.streakPill.textContent = '黑洞就緒・下次下沉登場';
     } else if (state.streak > 0) {
+      const mod = state.streak % 8;
       el.streakPill.hidden = false;
       el.streakPill.classList.remove('is-ready');
-      el.streakPill.textContent = `連擊 ${state.streak % 8}/8`;
+      el.streakPill.classList.toggle('is-almost', mod === 7);
+      el.streakPill.textContent = `連擊 ${mod}/8`;
     } else {
       el.streakPill.hidden = true;
+      el.streakPill.classList.remove('is-almost');
     }
 
     // Next ball preview dot
@@ -1740,14 +1812,74 @@
     ctx.restore();
   }
 
+  function spawnWallSpark(x, y, dirX) {
+    for (let i = 0; i < 6; i++) {
+      const a = (dirX > 0 ? 0 : Math.PI) + (Math.random() - 0.5) * 1.4;
+      const sp = 1.6 + Math.random() * 2.4;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        r: 2.2 + Math.random() * 1.6,
+        color: i % 2 === 0 ? '#E0F2FE' : '#38BDF8',
+        life: 0.55,
+        noGravity: true
+      });
+    }
+  }
+
   function stepPhysics(dt) {
     const frameScale = dt * 60;
     const subSteps = 2;
     const stepScale = frameScale / subSteps;
 
-    // Update projectiles
+    // Smooth launcher bounce recovery & screen shake decay
+    if (launcherPop < 1) launcherPop = Math.min(1, launcherPop + dt * 4.5);
+    if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+
+    // Background shooting stars
+    nextShootingStarIn -= dt;
+    if (nextShootingStarIn <= 0) {
+      nextShootingStarIn = 6 + Math.random() * 5;
+      shootingStars.push({
+        x: 40 + Math.random() * 260,
+        y: 12 + Math.random() * 90,
+        vx: 5.5 + Math.random() * 2.5,
+        vy: 2.2 + Math.random() * 1.4,
+        life: 1.0
+      });
+    }
+    for (let i = shootingStars.length - 1; i >= 0; i--) {
+      const ss = shootingStars[i];
+      ss.x += ss.vx * frameScale;
+      ss.y += ss.vy * frameScale;
+      ss.life -= dt * 1.5;
+      if (ss.life <= 0) shootingStars.splice(i, 1);
+    }
+
+    // Update projectiles + trails + wall sparks
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const p = projectiles[i];
+      p.trailTick = (p.trailTick || 0) + dt * 60;
+      if (p.trailTick >= 1.2) {
+        p.trailTick = 0;
+        const trailCol = p.kind === 'bomb'
+          ? (Math.random() < 0.5 ? '#FF7A45' : '#FFD147')
+          : p.kind === 'wild'
+            ? COLORS[Math.floor(Math.random() * COLORS.length)].fill
+            : (COLORS[p.color] ? COLORS[p.color].light : '#BAE6FD');
+        particles.push({
+          x: p.x + (Math.random() - 0.5) * 6,
+          y: p.y + (Math.random() - 0.5) * 6,
+          vx: -p.vx * 0.08 + (Math.random() - 0.5) * 0.6,
+          vy: -p.vy * 0.08 + (Math.random() - 0.5) * 0.6,
+          r: p.kind === 'bomb' ? 3.2 : 2.3,
+          color: trailCol,
+          life: p.kind === 'bomb' ? 0.65 : 0.45,
+          noGravity: true
+        });
+      }
+
       let hitDone = false;
       for (let s = 0; s < subSteps; s++) {
         p.x += p.vx * stepScale;
@@ -1757,11 +1889,13 @@
           p.x = R + 4;
           p.vx = Math.abs(p.vx);
           p.bounces = (p.bounces || 0) + 1;
+          spawnWallSpark(4, p.y, 1);
           sfx.bounce();
         } else if (p.x >= W - R - 4) {
           p.x = W - R - 4;
           p.vx = -Math.abs(p.vx);
           p.bounces = (p.bounces || 0) + 1;
+          spawnWallSpark(W - 4, p.y, -1);
           sfx.bounce();
         }
 
@@ -1795,6 +1929,33 @@
       if (hitDone) continue;
     }
 
+    // Update shockwave / collapse rings
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const rg = rings[i];
+      rg.life -= dt * (rg.inward ? 3.2 : 2.8);
+      if (rg.life <= 0) rings.splice(i, 1);
+    }
+
+    // Update Black Hole sucking balls
+    for (let i = suckingBalls.length - 1; i >= 0; i--) {
+      const sb = suckingBalls[i];
+      sb.life -= dt * 3.4;
+      const t = 1 - Math.max(0, sb.life);
+      sb.x = sb.fromX + (sb.toX - sb.fromX) * t * t;
+      sb.y = sb.fromY + (sb.toY - sb.fromY) * t * t;
+      if (sb.life <= 0) suckingBalls.splice(i, 1);
+    }
+
+    // Update falling avalanche balls
+    for (let i = fallingBalls.length - 1; i >= 0; i--) {
+      const fb = fallingBalls[i];
+      fb.x += fb.vx * frameScale;
+      fb.y += fb.vy * frameScale;
+      fb.vy += 0.28 * frameScale;
+      fb.life -= dt * 1.6;
+      if (fb.life <= 0 || fb.y > H + R) fallingBalls.splice(i, 1);
+    }
+
     // Update particles
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
@@ -1826,14 +1987,21 @@
     stepPhysics(dt);
     updateSlotReels(dt);
 
+    ctx.save();
+    if (shakeTime > 0) {
+      const sx = (Math.random() - 0.5) * shakeMag * 2;
+      const sy = (Math.random() - 0.5) * shakeMag * 2;
+      ctx.translate(sx, sy);
+    }
+
     // Deep space background
-    ctx.clearRect(0, 0, W, H);
+    ctx.clearRect(-10, -10, W + 20, H + 20);
     const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
     bgGrad.addColorStop(0, '#070B1E');
     bgGrad.addColorStop(0.55, '#0D1433');
     bgGrad.addColorStop(1, '#121A40');
     ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(-10, -10, W + 20, H + 20);
 
     // Twinkling stars
     for (const st of STARS) {
@@ -1844,16 +2012,35 @@
       ctx.fill();
     }
 
-    // Gravity threshold line (Danger line)
+    // Background shooting stars
+    for (const ss of shootingStars) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ss.life) * 0.55;
+      ctx.strokeStyle = '#BAE6FD';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(ss.x, ss.y);
+      ctx.lineTo(ss.x - ss.vx * 4, ss.y - ss.vy * 4);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Gravity threshold line (breathing glow when near danger)
+    const dangerPulse = isNearDangerZone() ? (0.55 + 0.45 * Math.sin(nowSec * 5)) : 0.72;
     ctx.save();
     ctx.setLineDash([7, 6]);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = 'rgba(255, 94, 108, 0.72)';
+    ctx.lineWidth = isNearDangerZone() ? 2.6 : 2;
+    ctx.strokeStyle = `rgba(255, 94, 108, ${dangerPulse.toFixed(2)})`;
+    if (isNearDangerZone()) {
+      ctx.shadowColor = '#FF5E6C';
+      ctx.shadowBlur = 10;
+    }
     ctx.beginPath();
     ctx.moveTo(12, DANGER_Y);
     ctx.lineTo(W - 12, DANGER_Y);
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255, 138, 149, 0.88)';
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = `rgba(255, 138, 149, ${Math.min(1, dangerPulse + 0.15).toFixed(2)})`;
     ctx.font = 'bold 11px "Noto Sans TC", sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText('重力防線', 14, DANGER_Y - 7);
@@ -1867,6 +2054,39 @@
         const p = cellPos(r, c);
         drawCosmicBall(p.x, p.y, cell.color, cell.kind, R, nowSec);
       }
+    }
+
+    // Draw Black Hole sucking balls
+    for (const sb of suckingBalls) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, sb.life);
+      const scaleR = R * Math.max(0.2, sb.life);
+      drawCosmicBall(sb.x, sb.y, sb.color, sb.kind, scaleR, nowSec);
+      ctx.restore();
+    }
+
+    // Draw falling avalanche balls
+    for (const fb of fallingBalls) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, fb.life);
+      drawCosmicBall(fb.x, fb.y, fb.color, fb.kind, R * 0.92, nowSec);
+      ctx.restore();
+    }
+
+    // Draw shockwave & collapse rings
+    for (const rg of rings) {
+      const progress = 1 - Math.max(0, rg.life);
+      const curR = rg.inward
+        ? rg.r + (rg.maxR - rg.r) * progress
+        : rg.r + (rg.maxR - rg.r) * progress;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, rg.life) * 0.85;
+      ctx.strokeStyle = rg.color;
+      ctx.lineWidth = rg.lineWidth;
+      ctx.beginPath();
+      ctx.arc(rg.x, rg.y, Math.max(1, curR), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Orbital Pulse Cannon base
@@ -1898,8 +2118,9 @@
       ctx.fill();
       ctx.restore();
 
-      // Launcher ball
-      drawCosmicBall(LAUNCH_X, LAUNCH_Y, state.currentBall.color, state.currentBall.kind, R, nowSec);
+      // Launcher ball with elastic pop scale
+      const popScale = launcherPop < 1 ? (0.85 + Math.sin(launcherPop * Math.PI) * 0.25) : 1;
+      drawCosmicBall(LAUNCH_X, LAUNCH_Y, state.currentBall.color, state.currentBall.kind, R * popScale, nowSec);
     }
 
     // Flying projectiles
@@ -1940,6 +2161,7 @@
       ctx.restore();
     }
 
+    ctx.restore();
     requestAnimationFrame(renderFrame);
   }
 
@@ -1956,6 +2178,7 @@
       const tmp = { ...state.currentBall };
       state.currentBall = { ...state.nextBall };
       state.nextBall = tmp;
+      launcherPop = 0.62;
       sfx.swap();
       updateHUD();
       saveState();
@@ -1967,7 +2190,7 @@
       state.items.aim -= 1;
       state.aimArmed = true;
       sfx.aim();
-      showToast('🎯 已啟動穩準瞄準器！');
+      showToast('已啟動雷射軌道鎖定！');
       updateHUD();
       saveState();
     });
@@ -1979,8 +2202,9 @@
       if (isResolving || state.isGameOver || state.items.wild <= 0 || state.currentBall.kind === 'wild') return;
       state.items.wild -= 1;
       state.currentBall.kind = 'wild';
+      launcherPop = 0.62;
       sfx.wild();
-      showToast('🌈 已裝填萬能百搭球！');
+      showToast('已裝填超新星百搭球！');
       updateHUD();
       saveState();
     });
@@ -1990,8 +2214,9 @@
       if (isResolving || state.isGameOver || state.items.bomb <= 0 || state.currentBall.kind === 'bomb') return;
       state.items.bomb -= 1;
       state.currentBall.kind = 'bomb';
-      sfx.bombArm();
-      showToast('💣 已裝填爆破球！');
+      launcherPop = 0.62;
+      sfx.aim();
+      showToast('已裝填熔岩隕石！');
       updateHUD();
       saveState();
     });
