@@ -151,18 +151,52 @@
       for (let i = 0; i < len; i++) {
         data[i] = Math.random() * 2 - 1;
       }
+
+      // Recover cleanly if iOS interrupts/resumes the AudioContext
+      this.ctx.onstatechange = () => {
+        if (!this.ctx) return;
+        if (this.ctx.state === 'running') {
+          if (this.bgmEnabled && this.bgmGain) {
+            this.bgmGain.gain.setTargetAtTime(0.048, this.ctx.currentTime, 0.3);
+            if (!this.bgmRunning) this.startBGM();
+          }
+        } else {
+          this.stopBGM();
+        }
+      };
+
       return true;
+    }
+
+    wakeIOSAudio() {
+      if (!this.ctx) return;
+      try {
+        const buf = this.ctx.createBuffer(1, 1, 22050);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(this.ctx.destination);
+        src.start(0);
+      } catch (_) {}
     }
 
     unlock() {
       if (!this.bgmEnabled && !this.sfxEnabled) return;
       if (!this.initContext()) return;
-      if (this.ctx.state === 'suspended') {
+      if (this.ctx.state !== 'running') {
+        this.wakeIOSAudio();
         this.ctx.resume().then(() => {
-          if (this.bgmEnabled) this.startBGM();
+          if (this.bgmEnabled) {
+            if (this.bgmGain) {
+              this.bgmGain.gain.setTargetAtTime(0.048, this.ctx.currentTime, 0.3);
+            }
+            if (!this.bgmRunning) this.startBGM();
+          }
         }).catch(() => {});
-      } else if (this.bgmEnabled && !this.bgmRunning) {
-        this.startBGM();
+      } else if (this.bgmEnabled) {
+        if (this.bgmGain) {
+          this.bgmGain.gain.setTargetAtTime(0.048, this.ctx.currentTime, 0.3);
+        }
+        if (!this.bgmRunning) this.startBGM();
       }
     }
 
@@ -186,16 +220,17 @@
     }
 
     pauseBGMForBackground() {
-      if (!this.ctx || !this.bgmGain) return;
-      this.bgmGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.12);
+      this.stopBGM();
     }
 
     resumeBGMFromBackground() {
       if (!this.ctx || !this.bgmGain) return;
       if (this.bgmEnabled) {
-        if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-        this.bgmGain.gain.setTargetAtTime(0.048, this.ctx.currentTime, 0.4);
-        if (!this.bgmRunning) this.startBGM();
+        if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+        if (this.ctx.state === 'running') {
+          this.bgmGain.gain.setTargetAtTime(0.048, this.ctx.currentTime, 0.4);
+          if (!this.bgmRunning) this.startBGM();
+        }
       }
     }
 
@@ -2282,6 +2317,13 @@
         sfx.resumeBGMFromBackground();
       }
     });
+
+    // iOS Safari / PWA requires touchend or click (not just pointerdown) to resume interrupted AudioContext
+    const unlockOnGesture = () => { sfx.unlock(); };
+    document.addEventListener('touchstart', unlockOnGesture, { passive: true });
+    document.addEventListener('touchend', unlockOnGesture, { passive: true });
+    document.addEventListener('click', unlockOnGesture, { passive: true });
+    window.addEventListener('pageshow', () => { sfx.resumeBGMFromBackground(); });
 
     el.btnHelp.addEventListener('click', () => {
       sfx.unlock();
