@@ -23,6 +23,7 @@
   const STORAGE_KEY = 'echo_pop_pwa_v2';
 
   function getSlotStepForScore(score) {
+    if (score >= 150000) return 5000;
     if (score >= 60000) return 3500;
     if (score >= 30000) return 2500;
     return 2000;
@@ -610,10 +611,18 @@
   function makeRow(offset) {
     const count = offset === 1 ? 9 : 10;
     const cells = [];
+    const clusterChance = state.score >= 100000 ? 0 : (state.score >= 50000 ? 0.05 : 0.12);
+    const disperseChance = state.score >= 100000 ? 0.45 : 0;
+
     for (let c = 0; c < count; c++) {
-      // Minimal clustering so 4-matches require intentional aiming/setup
       let color = Math.floor(Math.random() * COLORS.length);
-      if (c > 0 && Math.random() < 0.12) color = cells[c - 1].color;
+      if (c > 0) {
+        if (clusterChance > 0 && Math.random() < clusterChance) {
+          color = cells[c - 1].color;
+        } else if (disperseChance > 0 && color === cells[c - 1].color && Math.random() < disperseChance) {
+          color = (color + 1 + Math.floor(Math.random() * (COLORS.length - 1))) % COLORS.length;
+        }
+      }
       cells.push({ color, kind: 'normal' });
     }
     return { offset, cells };
@@ -1342,13 +1351,18 @@
   const SLOT_SPEED_STEP_MS = 55;  // 460 -> 405 -> 350 -> 295 -> 240
   const REEL_WIN_H = 92;
   const REEL_ITEM_H = 56;
+  const REEL_ORDERS = [
+    [0, 1, 2, 3, 4, 5],
+    [2, 5, 0, 4, 1, 3],
+    [4, 2, 5, 3, 0, 1]
+  ];
 
   let reelStripsBuilt = false;
   let slotState = {
     active: false,
     currentReel: 0,
-    indices: [0, 1, 2],
-    pos: [0, 2, 4],
+    indices: [0, 0, 0],
+    pos: [0, 0, 0],
     speedsMs: [SLOT_SLOW_MS, SLOT_SLOW_MS, SLOT_FAST_MS],
     speedLabels: ['慢', '慢', '極限'],
     spinning: [false, false, false],
@@ -1358,19 +1372,23 @@
     snapT: [0, 0, 0]
   };
 
+  function getReelSymbol(reelIdx, posIdx = slotState.indices[reelIdx]) {
+    const order = REEL_ORDERS[reelIdx] || REEL_ORDERS[0];
+    const N = order.length;
+    const symIdx = order[((posIdx % N) + N) % N];
+    return SLOT_SYMBOLS[symIdx];
+  }
+
   function ensureReelStrips() {
     if (reelStripsBuilt) return;
     reelStripsBuilt = true;
-    const N = SLOT_SYMBOLS.length;
-    const seq = [
-      SLOT_SYMBOLS[N - 1],
-      ...SLOT_SYMBOLS,
-      SLOT_SYMBOLS[0],
-      SLOT_SYMBOLS[1]
-    ];
     for (let i = 0; i < 3; i++) {
       const strip = document.getElementById(`reel-strip-${i}`);
       if (!strip) continue;
+      const order = REEL_ORDERS[i] || REEL_ORDERS[0];
+      const syms = order.map(idx => SLOT_SYMBOLS[idx]);
+      const N = syms.length;
+      const seq = [syms[N - 1], ...syms, syms[0], syms[1]];
       strip.innerHTML = seq.map(sym =>
         `<div class="reel-item"><span class="reel-ico">${sym.svg}</span><span class="reel-name">${sym.name}</span></div>`
       ).join('');
@@ -1401,10 +1419,13 @@
     saveState();
 
     const frontLabel = getFrontSpeedLabel(frontMs);
+    const start0 = Math.floor(Math.random() * SLOT_SYMBOLS.length);
+    const start1 = Math.floor(Math.random() * SLOT_SYMBOLS.length);
+    const start2 = Math.floor(Math.random() * SLOT_SYMBOLS.length);
     slotState.active = true;
     slotState.currentReel = 0;
-    slotState.indices = [0, 2, 4];
-    slotState.pos = [0, 2, 4];
+    slotState.indices = [start0, start1, start2];
+    slotState.pos = [start0, start1, start2];
     slotState.speedsMs = [frontMs, frontMs, SLOT_FAST_MS];
     slotState.speedLabels = [frontLabel, frontLabel, '極限'];
     slotState.spinning = [true, true, true];
@@ -1522,9 +1543,9 @@
   }
 
   function evaluateSlotPayout() {
-    const s0 = SLOT_SYMBOLS[slotState.indices[0]];
-    const s1 = SLOT_SYMBOLS[slotState.indices[1]];
-    const s2 = SLOT_SYMBOLS[slotState.indices[2]];
+    const s0 = getReelSymbol(0);
+    const s1 = getReelSymbol(1);
+    const s2 = getReelSymbol(2);
     const slotCard = el.slotModal.querySelector('.slot-card');
 
     el.slotResultBox.hidden = false;
