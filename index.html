@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>口袋小遊盒 — 離線 PWA 手遊合輯</title>
-  <meta name="description" content="隨時打開、隨時中斷的離線 PWA 手遊合輯：包含《星軌彈破》與《數曜》。" />
+  <meta name="description" content="隨時打開、隨時中斷的離線 PWA 手遊合輯：包含《星軌彈破》與《大老二》。" />
   <meta name="theme-color" content="#F7F1E5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -36,7 +36,7 @@
         <div class="card-body">
           <div class="card-top">
             <h2>星軌彈破</h2>
-            <span class="tag-new">NEW</span>
+            <span class="tag-classic">無盡策略</span>
           </div>
           <p class="card-desc">深空軌道砲規律搖晃、輕點發射！彈壁反彈、切根雪崩、黑洞吞噬與連擊加乘，全清或達標抽補給艙。</p>
           <div class="card-meta">
@@ -46,19 +46,19 @@
         </div>
       </a>
 
-      <!-- Game 2: 數曜 -->
-      <a class="game-card card-suyao" href="./suyao/">
+      <!-- Game 2: 大老二 -->
+      <a class="game-card card-bigtwo" href="./big-two/">
         <div class="card-thumb">
-          <img src="./icons/icon-192.png" alt="數曜圖示" />
+          <img src="./big-two/icon-192.png" alt="大老二圖示" />
         </div>
         <div class="card-body">
           <div class="card-top">
-            <h2>數曜</h2>
-            <span class="tag-classic">益智合數</span>
+            <h2>大老二</h2>
+            <span class="tag-new">NEW</span>
           </div>
-          <p class="card-desc">溫潤陶釉手感的數字拼合遊戲，支援經典與限時模式、連擊加分與三種實用道具。</p>
+          <p class="card-desc">台灣標準規則單機大老二，支援三人局與四人局、大牌面大字體、智能提示與自動存檔。</p>
           <div class="card-meta">
-            <span id="meta-suyao" class="meta-pill">尚未開始</span>
+            <span id="meta-bigtwo" class="meta-pill">三人／四人・單機對戰</span>
             <span class="play-arrow">開始 →</span>
           </div>
         </div>
@@ -85,12 +85,18 @@
       } catch (_) {}
 
       try {
-        const suyaoRaw = localStorage.getItem('suyao_pwa_state_v1');
-        if (suyaoRaw) {
-          const s = JSON.parse(suyaoRaw);
-          const best = Math.max(Number(s.bestClassic) || 0, Number(s.bestBlitz) || 0, Number(s.bestShift) || 0);
-          const el = document.getElementById('meta-suyao');
-          el.textContent = best > 0 ? `最高紀錄：${best.toLocaleString('en-US')} 分` : '有進行中的棋局';
+        const btRaw = localStorage.getItem('big_two_pwa_v1');
+        if (btRaw) {
+          const b = JSON.parse(btRaw);
+          const games = Number(b.gamesPlayed) || 0;
+          const wins = Number(b.wins) || 0;
+          const score = Number(b.totalScore) || 0;
+          const el = document.getElementById('meta-bigtwo');
+          if (games > 0) {
+            el.textContent = `累計 ${score >= 0 ? '+' : ''}${score} 分・${wins}/${games} 勝`;
+          } else {
+            el.textContent = `${b.playerCount === 3 ? '三人局' : '四人局'}進行中`;
+          }
         }
       } catch (_) {}
 

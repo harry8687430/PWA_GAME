@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>大老二 — 單機三人／四人離線 PWA</title>
+  <meta name="description" content="台灣標準規則單機大老二，支援三人局與四人局、大牌面大字體、智能提示與自動存檔。" />
+  <meta name="theme-color" content="#144D36" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="../manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="game-shell" id="game-shell">
+    <!-- Top Bar -->
+    <header class="top-bar">
+      <div class="top-left">
+        <a href="../" class="tool-btn" aria-label="返回遊戲盒" title="返回遊戲盒">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+        </a>
+        <div class="title-block">
+          <h1>大老二</h1>
+          <div class="mode-switch" role="group" aria-label="人數模式">
+            <button id="btn-mode-3" class="mode-btn" type="button">三人局</button>
+            <button id="btn-mode-4" class="mode-btn is-active" type="button">四人局</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="score-pill" title="你的累計總分">
+          <span class="score-label">總分</span>
+          <strong id="player-total-score">0</strong>
+        </div>
+        <button id="btn-sound" class="tool-btn" type="button" aria-label="切換音效" title="切換音效">
+          <svg id="icon-sound-on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          </svg>
+          <svg id="icon-sound-off" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" hidden>
+            <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+            <line x1="22" x2="16" y1="9" y2="15" />
+            <line x1="16" x2="22" y1="9" y2="15" />
+          </svg>
+        </button>
+        <button id="btn-help" class="tool-btn" type="button" aria-label="規則說明" title="規則說明">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+            <line x1="12" x2="12.01" y1="17" y2="17" />
+          </svg>
+        </button>
+        <button id="btn-restart" class="tool-btn" type="button" aria-label="開新局" title="開新局">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Felt Table & Opponents -->
+    <main class="table-area" id="table-area">
+      <!-- Opponents Row / Positions -->
+      <div class="opponents-grid" id="opponents-grid">
+        <!-- Populated dynamically for 3P or 4P -->
+      </div>
+
+      <!-- Center Table Trick Display -->
+      <section class="table-center" aria-label="桌面牌區">
+        <div id="turn-banner" class="turn-banner">準備發牌…</div>
+        <div id="table-cards" class="table-cards" aria-live="polite">
+          <!-- Last played cards appear here -->
+        </div>
+        <div id="table-hand-info" class="table-hand-info"></div>
+      </section>
+    </main>
+
+    <!-- Player Dock: Selection Status, Actions, and Hand -->
+    <footer class="player-dock">
+      <div class="dock-status-row">
+        <div id="selection-badge" class="selection-badge">請點選要出的牌</div>
+        <div class="dock-tools">
+          <button id="btn-history" class="sort-btn" type="button">牌序 (0)</button>
+          <button id="btn-sort" class="sort-btn" type="button">理牌：點數</button>
+        </div>
+      </div>
+
+      <div class="quick-type-bar" id="quick-type-bar" role="group" aria-label="牌型快選">
+        <button class="qtype-btn" type="button" data-type="SINGLE">單張</button>
+        <button class="qtype-btn" type="button" data-type="PAIR">對子</button>
+        <button class="qtype-btn" type="button" data-type="STRAIGHT">順子</button>
+        <button class="qtype-btn" type="button" data-type="FULL_HOUSE">葫蘆</button>
+        <button class="qtype-btn" type="button" data-type="FOUR_OF_A_KIND">鐵支</button>
+        <button class="qtype-btn" type="button" data-type="STRAIGHT_FLUSH">同花順</button>
+      </div>
+
+      <div class="action-bar">
+        <button id="btn-pass" class="act-btn act-pass" type="button">不要 (Pass)</button>
+        <button id="btn-hint" class="act-btn act-hint" type="button">提示</button>
+        <button id="btn-clear" class="act-btn act-clear" type="button">重選</button>
+        <button id="btn-play" class="act-btn act-play" type="button">出牌</button>
+      </div>
+
+      <div id="player-hand" class="player-hand" aria-label="你的手牌">
+        <!-- Hand cards rendered in 1 or 2 large rows -->
+      </div>
+    </footer>
+  </div>
+
+  <!-- Played History Modal -->
+  <div id="modal-history" class="modal-backdrop" hidden>
+    <div class="modal-card modal-history-card" role="dialog" aria-modal="true" aria-labelledby="history-title">
+      <div class="modal-head">
+        <h2 id="history-title">本場已出牌序</h2>
+        <button id="btn-close-history" class="close-btn" type="button" aria-label="關閉">✕</button>
+      </div>
+      <div id="history-summary" class="history-summary"></div>
+      <div id="history-list" class="history-list"></div>
+    </div>
+  </div>
+
+  <!-- Round Over / Scoreboard Modal -->
+  <div id="modal-round" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="round-title">
+      <div class="modal-head">
+        <h2 id="round-title">本局結束</h2>
+      </div>
+      <p id="round-subtitle" class="round-subtitle"></p>
+      <div id="round-scores" class="round-scores"></div>
+      <div class="modal-actions">
+        <button id="btn-next-round" class="primary-btn" type="button">再來一局</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules / Help Modal -->
+  <div id="modal-help" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="modal-head">
+        <h2 id="help-title">台灣大老二規則</h2>
+        <button id="btn-close-help" class="close-btn" type="button" aria-label="關閉">✕</button>
+      </div>
+      <div class="help-body">
+        <p><strong>人數模式：</strong>支援 <b>四人局</b>（各 13 張）與 <b>三人局</b>（抽除 1 張非梅花 3 的牌，各 17 張）。</p>
+        <p><strong>點數大小：</strong><code>2 &gt; A &gt; K &gt; Q &gt; J &gt; 10 &gt; 9 &gt; 8 &gt; 7 &gt; 6 &gt; 5 &gt; 4 &gt; 3</code></p>
+        <p><strong>花色大小：</strong><code>♠ 黑桃 &gt; ♥ 紅心 &gt; ♣ 梅花 &gt; ♦ 方塊</code></p>
+        <p><strong>起手規則：</strong>持有 <b>♣3</b> 者先出，第一手必須包含 ♣3。</p>
+        <p><strong>合法牌型：</strong>單張、對子、順子（<code>23456</code> 最大，<code>A2345</code> 最小，無 <code>JQKA2</code>）、葫蘆（3+2）、鐵支（4+1）、同花順。</p>
+        <p><strong>怪物牌型：</strong><b>同花順 &gt; 鐵支</b>，可隨時壓過單張、對子、順子與葫蘆。</p>
+        <p><strong>計分方式：</strong>剩餘每張扣 1 分；手上每留 1 張 <b>2</b> 加倍（×2），剩 10 張以上再加倍（×2）。贏家通吃所有敗家罰分。</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="./game.js"></script>
+</body>
+</html>

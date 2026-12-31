@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pocket-gamebox-pwa-v19';
+const CACHE_NAME = 'pocket-gamebox-pwa-v22';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -12,11 +12,12 @@ const STATIC_ASSETS = [
   './echo-pop/styles.css',
   './echo-pop/game.js',
   './echo-pop/icon-192.png',
-  './suyao/',
-  './suyao/index.html',
-  './suyao/styles.css',
-  './suyao/game.js',
-  './suyao/icons/icon-192.png'
+  './big-two/',
+  './big-two/index.html',
+  './big-two/styles.css',
+  './big-two/game.js',
+  './big-two/icon-192.png',
+  './big-two/icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {
